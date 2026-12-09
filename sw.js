@@ -1,6 +1,6 @@
 // Phiên bản cache tĩnh (tăng chuỗi này mỗi khi phát hành bản mới để dọn cache cũ, tránh rò rỉ bộ nhớ đệm)
 const CACHE_PREFIX = 'xam-reader-cache-';
-const CACHE_VERSION = 'xr-v2.3.2';
+const CACHE_VERSION = 'xr-v2.4.0';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 const STATIC_ASSETS = [

@@ -112,6 +112,14 @@ module.exports = async (req, res) => {
 
     const ua = sanitizeHeaderValue(b.ua || UA, 512) || UA;
     const contentType = sanitizeHeaderValue(b.contentType || 'application/x-www-form-urlencoded', 256) || 'application/x-www-form-urlencoded';
+    let customReferer = '';
+    if (b.referer) {
+      const refRaw = sanitizeHeaderValue(b.referer, 512);
+      try {
+        const refU = new URL(refRaw);
+        if (refU.protocol === 'http:' || refU.protocol === 'https:') customReferer = refU.href;
+      } catch {}
+    }
 
     let initialHost = '';
     let prevOrigin = '';
@@ -122,9 +130,18 @@ module.exports = async (req, res) => {
 
       const isSameSite = sameSiteHost(initialHost, u.hostname);
       const isSameOriginAsPrev = !prevOrigin || prevOrigin === u.origin;
+      const isGoogleCse = u.hostname === 'cse.google.com' || (u.hostname === 'www.google.com' && u.pathname.startsWith('/cse/'));
 
       const isColdGet = hop === 0 && method === 'GET';
-      const headers = {
+      const headers = isGoogleCse ? {
+        'user-agent': ua,
+        'accept': '*/*',
+        'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
+        'sec-fetch-dest': 'script',
+        'sec-fetch-mode': 'no-cors',
+        'sec-fetch-site': 'cross-site',
+        'referer': customReferer || 'https://cse.google.com/',
+      } : {
         'user-agent': ua,
         'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
         'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
@@ -134,8 +151,12 @@ module.exports = async (req, res) => {
         'sec-fetch-site': isColdGet ? 'none' : (isSameSite ? 'same-origin' : 'cross-site'),
         'sec-fetch-user': '?1',
       };
-      if (!isColdGet) {
-        headers.referer = isSameOriginAsPrev ? `${u.origin}/` : (isSameSite ? `${prevOrigin}/` : `${u.origin}/`);
+      if (!isGoogleCse) {
+        if (hop === 0 && customReferer) {
+          headers.referer = customReferer;
+        } else if (!isColdGet) {
+          headers.referer = isSameOriginAsPrev ? `${u.origin}/` : (isSameSite ? `${prevOrigin}/` : `${u.origin}/`);
+        }
       }
 
       // Chỉ gửi cookie trong cùng site gốc để tránh rò rỉ phiên đăng nhập khi redirect sang miền ngoài

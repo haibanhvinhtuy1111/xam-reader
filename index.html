@@ -810,6 +810,13 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   .col-pills button { padding: 4px 8px; font-size: 11.5px; }
   .r-author-sel { max-width: 100%; flex: 1; }
 }
+#gcse-panel.bg-only { position: fixed; left: -9999px; top: 0; width: 360px; height: 2px; overflow: hidden; opacity: 0; pointer-events: none; z-index: -1; }
+#xr-gcse-box { min-height: 60px; overflow-x: auto; }
+#xr-gcse-box .gsc-control-cse { background: transparent !important; border: none !important; padding: 0 !important; font-family: inherit !important; }
+#xr-gcse-box .gsc-webResult.gsc-result { background: transparent !important; border-color: var(--line) !important; padding: 10px 0 !important; }
+#xr-gcse-box .gs-title, #xr-gcse-box .gs-title * { color: var(--brand-accent) !important; text-decoration: none !important; }
+#xr-gcse-box .gs-snippet { color: var(--ink) !important; opacity: 0.86; }
+#xr-gcse-box .gs-visibleUrl { color: var(--muted) !important; }
 </style>
 </head>
 <body>
@@ -824,7 +831,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   <div class="card">
     <div class="row gap" style="gap:12px">
       <div class="ibox"><i data-ic="zoom-in"></i></div>
-      <div class="grow"><b class="t17">Bạn muốn tìm gì?</b><p class="muted sm">Tìm song song bài mới trên diễn đàn và kho lưu trữ cũ.</p></div>
+      <div class="grow"><b class="t17">Bạn muốn tìm gì?</b><p class="muted sm">Tìm song song Google Search nhúng của diễn đàn, tìm web, quét box và kho lưu trữ.</p></div>
     </div>
     <div class="inp-wrap">
       <input type="text" id="q" placeholder="Nhập từ khóa chủ đề hoặc dán link..." enterkeyhint="search" autocapitalize="none" autocomplete="off" autocorrect="off">
@@ -846,6 +853,16 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   </div>
   <div class="warn" id="status"><i data-ic="alert-triangle" data-s="22"></i><div class="grow"><b id="st-t">Đang kiểm tra kết nối</b><p class="muted sm" id="st-d"></p><div id="st-a"></div></div></div>
   <div id="results"></div>
+  <div class="card bg-only" id="gcse-panel">
+    <div class="row" style="justify-content:space-between;gap:8px;margin-bottom:8px">
+      <div class="grow">
+        <b>Google Search nhúng (<span id="gcse-host">xamvn.help</span>)</b>
+        <p class="muted sm">Chạm vào kết quả để mở thẳng trong Xam Reader</p>
+      </div>
+      <button class="btn soft sm2" id="gcse-hide" style="margin:0">Ẩn</button>
+    </div>
+    <div id="xr-gcse-box"></div>
+  </div>
 </section>
 
 <!-- ══════════ TAB 2: MỚI NHẤT ══════════ -->
@@ -979,7 +996,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
 
   <div class="card">
     <div class="row gap"><i data-ic="globe"></i><b>Tên miền diễn đàn (Tự dò domain mới)</b></div>
-    <input type="url" id="set-domain" autocapitalize="none" autocorrect="off" placeholder="https://xamvn.com">
+    <input type="url" id="set-domain" autocapitalize="none" autocorrect="off" placeholder="https://xamvn.help">
     <p class="kv" id="dom-note"></p>
     <div class="row gap" style="margin-top:12px">
       <button class="btn" id="dom-save" style="margin:0;flex:1">Lưu domain</button>
@@ -988,8 +1005,10 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <div class="dom-list" id="dom-scan-list" hidden></div>
     <label class="f">File cấu hình domain tự động (mặc định <code>/domain.json</code> hoặc GitHub Raw)
       <input type="text" id="set-remote" placeholder="/domain.json" autocapitalize="none" autocorrect="off"></label>
-    <p class="kv">Nội dung file: <code>{"domain":"https://xamvn.com","fallbacks":["https://xamvn.work","https://xamvn.help"]}</code></p>
+    <p class="kv">Nội dung file: <code>{"domain":"https://xamvn.help","fallbacks":["https://xamvn.com","https://xamvn.team","https://xamvn.blog"]}</code></p>
     <button class="btn soft" id="dom-sync">Đồng bộ từ file cấu hình</button>
+    <label class="f">Mã Google Search nhúng (<code>cx</code> · để trống để tự lấy từ diễn đàn)
+      <input type="text" id="set-cse-cx" placeholder="Tự động nhận từ /google-search/" autocapitalize="none" autocorrect="off"></label>
   </div>
 
   <div class="card">
@@ -1042,7 +1061,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
-  <p class="ver-foot">Xam Reader v2.3.2 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
+  <p class="ver-foot">Xam Reader v2.4 · Google Search nhúng + Tự dò domain</p>
 </section>
 </main>
 
@@ -1290,11 +1309,11 @@ const offlineDB = (() => {
 
 const DEFAULT_DOMAIN = 'https://xamvn.help';
 const BUILTIN_MIRRORS = [
-  'https://xamvn.com',
-  'https://xamvn.work',
   'https://xamvn.help',
+  'https://xamvn.com',
   'https://xamvn.team',
   'https://xamvn.blog',
+  'https://xamvn.work',
   'https://xamvn.vc',
   'https://xamvn.id',
   'https://xamvn.xyz',
@@ -1311,6 +1330,7 @@ const cfg = {
   remote: store.get('remote', '/domain.json'),
   fallbacks: store.get('fallbacks', BUILTIN_MIRRORS),
   threadRoute: store.get('threadRoute', '/threads/'),
+  cseCx: store.get('cseCx', ''),
   proxy: store.get('proxy', '/api/proxy'),
   key: store.get('key', ''),
   cookie: store.get('cookie', ''),
@@ -1520,6 +1540,8 @@ const gateFetch = (() => {
 
 let cachedXfToken = '';
 let cachedCse = null;
+const cseCxByHost = store.get('cse_cx_map', {});
+const xfSearchDisabledByHost = new Set();
 
 const dp = (h) => new DOMParser().parseFromString(h, 'text/html');
 const VID = /\.(mp4|m4v|mov|webm|m3u8)(\?|#|$)/i;
@@ -1538,7 +1560,7 @@ function isLoggedInHtml(html) {
 
 const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = false, timeoutMs = 15000, signal = null, ua = undefined } = {}) {
+async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = false, timeoutMs = 15000, signal = null, ua = undefined, referer = undefined } = {}) {
   let r;
   try {
     r = await gateFetch(cfg.proxy, {
@@ -1548,6 +1570,7 @@ async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = f
         url, method, body, contentType,
         cookie: isXamUrl(url) ? cookieHeader() : '',
         ua: ua || cfg.ua || undefined,
+        referer: referer || undefined,
       }),
     }, timeoutMs, signal);
   } catch (e) {
@@ -1803,12 +1826,16 @@ function parsePage(html, base, pageNum = 1) {
   return { media, last, opAuthor, title: t ? t.textContent.replace(/\s+/g, ' ').trim() : '' };
 }
 
-function parseList(html, base) {
+function parseList(html, base, { includeWidgets = false } = {}) {
   const d = dp(html), out = [], seen = new Set();
-  d.querySelectorAll('.p-body-sidebar, .p-body-sideNav, .p-footer').forEach((el) => el.remove());
+  if (!includeWidgets) {
+    d.querySelectorAll('.p-body-sidebar, .p-body-sideNav, .p-footer').forEach((el) => el.remove());
+  } else {
+    d.querySelectorAll('.p-footer').forEach((el) => el.remove());
+  }
 
   d.querySelectorAll('.structItem--thread, .contentRow, .block-row').forEach((row) => {
-    if (row.closest('[data-widget-id], [data-widget-key]')) return;
+    if (!includeWidgets && row.closest('[data-widget-id], [data-widget-key]')) return;
 
     const links = row.querySelectorAll('.structItem-title a[href], .contentRow-title a[href], h3 a[href], a[href*="/threads/"], a[href*="/posts/"], a[href*="/r/"]');
     let a = null;
@@ -2199,10 +2226,283 @@ function hasWholeWord(normText, word) {
   return new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`).test(normText);
 }
 
+function extractGoogleCseCx(html) {
+  const h = String(html || '');
+  if (!h) return '';
+  const patterns = [
+    /cse\.js\?[^"'\s<>]*\bcx=([a-zA-Z0-9:_-]{8,64})/i,
+    /(?:var|let|const)\s+cx\s*=\s*["']([a-zA-Z0-9:_-]{8,64})["']/i,
+    /["']cx["']\s*:\s*["']([a-zA-Z0-9:_-]{8,64})["']/i,
+    /\b(?:cx|gseId|gse_id|googleSearchId|searchEngineId)\s*[:=]\s*["']([a-zA-Z0-9:_-]{8,64})["']/i,
+    /data-(?:cx|gse-?id|search-engine-id)\s*=\s*["']([a-zA-Z0-9:_-]{8,64})["']/i,
+    /<gcse:search[^>]*\bcx=["']([a-zA-Z0-9:_-]{8,64})["']/i,
+  ];
+  for (const re of patterns) {
+    const m = h.match(re);
+    if (m && m[1] && !/^(true|false|null|undefined|auto|none|default)$/i.test(m[1])) {
+      return m[1].trim();
+    }
+  }
+  return '';
+}
+
+function parseGoogleCseConfig(jsText) {
+  const txt = String(jsText || '');
+  if (!txt) return null;
+  try {
+    const end = txt.lastIndexOf('});');
+    const start = end > 0 ? txt.lastIndexOf('({', end) : -1;
+    if (start >= 0 && end > start) {
+      const opts = JSON.parse(txt.slice(start + 1, end + 1));
+      if (opts && opts.cse_token) {
+        return {
+          tok: String(opts.cse_token),
+          ver: String(opts.cselibVersion || '8435450f13508ca1'),
+          exp: Array.isArray(opts.exp) ? opts.exp.join(',') : String(opts.exp || ''),
+        };
+      }
+    }
+  } catch {}
+  const mTok = txt.match(/"cse_token"\s*:\s*"([^"]+)"/);
+  if (!mTok) return null;
+  const mVer = txt.match(/"cselibVersion"\s*:\s*"([^"]+)"/);
+  const mExp = txt.match(/"exp"\s*:\s*\[([^\]]*)\]/);
+  const exp = mExp ? [...mExp[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).join(',') : '';
+  return { tok: mTok[1], ver: mVer ? mVer[1] : '8435450f13508ca1', exp };
+}
+
+function parseGoogleCseJsonp(rawText) {
+  const s = String(rawText || '');
+  const start = s.indexOf('{');
+  const end = s.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(s.slice(start, end + 1)); } catch { return null; }
+}
+
+function cleanSearchTitle(raw) {
+  let t = String(raw || '').replace(/\s+/g, ' ').trim();
+  t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)*\s*›\s*[^\s]+/i, '');
+  t = t.replace(/^https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)+/i, '');
+  // Phân biệt chữ thường ở cuối slug với chữ hoa bắt đầu tiêu đề (VD: "xamvn.com - r - slug-nayCó hình - ...")
+  t = t.replace(/^(?:www\.)?(?:xamvn|xamvl|XAMVN|XAMVL)\.[a-zA-Z]{2,}\s*(?:[›/|]|-)\s*(?:r|threads|posts|forums|box)\s*(?:[›/|]|-)\s*[a-z0-9._-]+(?:\s+|(?=[A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠ-Ỹ\[\(]))/, '');
+  t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}\s*›\s*(?:threads|r|posts)\s*›\s*[^\s]+\s*/i, '');
+  t = t.replace(/\s*[|-]\s*(?:Page\s*\d+\s*[|-]\s*)?(?:Hội người Xàm Việt Nam\s*[|-]\s*)?(?:Xamvn|Diễn đàn Xàm|©\s*XAMVN(?:\.[A-Z]+)?|Cộng Đồng Xe Ôm).*$/i, '');
+  t = t.replace(/\s*\|\s*Page\s*\d+\s*$/i, '');
+  return t.trim();
+}
+
+function slugToTitle(slug) {
+  const s = String(slug || '').trim();
+  if (/^\d+$/.test(s)) return `Chủ đề #${s}`;
+  try {
+    const out = decodeURIComponent(s).replace(/\.\d+$/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+    return out || `Chủ đề #${s}`;
+  } catch { return s; }
+}
+
+function rememberCseCx(cx, host = hostOf(cfg.domain).toLowerCase()) {
+  const clean = String(cx || '').trim();
+  if (!clean || !host) return '';
+  if (cseCxByHost[host] !== clean) {
+    cseCxByHost[host] = clean;
+    store.set('cse_cx_map', cseCxByHost);
+  }
+  return clean;
+}
+
+function getKnownCseCx(host = hostOf(cfg.domain).toLowerCase()) {
+  return (cfg.cseCx || '').trim() || (host && cseCxByHost[host]) || '';
+}
+
+// Gọi Google CSE JSONP trực tiếp từ trình duyệt người dùng (IP thật, không dính giới hạn IP datacenter Vercel)
+let jsonpSeq = 0;
+function fetchGoogleCseJsonp(baseUrlWithoutCb, timeoutMs = 5500, signal = null) {
+  return new Promise((resolve) => {
+    if (signal && signal.aborted) return resolve(null);
+    const cbName = `__xrCseCb_${Date.now()}_${++jsonpSeq}`;
+    let done = false;
+    let sc = null;
+    let tm = null;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      if (tm) clearTimeout(tm);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      try { delete window[cbName]; } catch { window[cbName] = undefined; }
+      if (sc && sc.parentNode) sc.parentNode.removeChild(sc);
+      resolve(val);
+    };
+    const onAbort = () => finish(null);
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    window[cbName] = (data) => finish(data || null);
+    tm = setTimeout(() => finish(null), timeoutMs);
+    sc = document.createElement('script');
+    sc.async = true;
+    sc.referrerPolicy = 'no-referrer';
+    sc.src = `${baseUrlWithoutCb}&callback=${encodeURIComponent(cbName)}`;
+    sc.onerror = () => finish(null);
+    (document.head || document.documentElement).appendChild(sc);
+  });
+}
+
+// Runtime Google Programmable Search Element chính thức chạy trực tiếp trên trình duyệt (dùng đúng mã cx của diễn đàn)
+const gcseRt = {
+  cx: '',
+  readyPromise: null,
+  activeHandler: null,
+  lastQuery: '',
+};
+
+function ensureBrowserGcseElement(cx) {
+  const cleanCx = String(cx || '').trim();
+  if (!cleanCx) return Promise.resolve(null);
+  if (gcseRt.readyPromise && gcseRt.cx === cleanCx) return gcseRt.readyPromise;
+  if (gcseRt.cx && gcseRt.cx !== cleanCx) return Promise.resolve(null);
+
+  gcseRt.cx = cleanCx;
+  gcseRt.readyPromise = new Promise((resolve) => {
+    let settled = false;
+    const done = (el) => { if (!settled) { settled = true; resolve(el); } };
+    const tm = setTimeout(() => done(null), 7000);
+
+    const emitResults = (items) => {
+      const h = gcseRt.activeHandler;
+      if (!h) return;
+      if (Array.isArray(items) && items.length) h.onItems(items);
+      h.done();
+    };
+
+    const renderEl = () => {
+      try {
+        if (!window.google || !window.google.search || !window.google.search.cse || !window.google.search.cse.element) {
+          return done(null);
+        }
+        const host = $('#xr-gcse-box');
+        if (!host) return done(null);
+        host.innerHTML = '';
+        window.google.search.cse.element.render({
+          div: 'xr-gcse-box',
+          tag: 'searchresults-only',
+          gname: 'xr-cse',
+          attributes: { enableHistory: false, linkTarget: '_self' },
+        });
+        const el = window.google.search.cse.element.getElement('xr-cse');
+        clearTimeout(tm);
+        done(el || null);
+      } catch {
+        clearTimeout(tm);
+        done(null);
+      }
+    };
+
+    window.__gcse = {
+      parsetags: 'explicit',
+      initializationCallback: () => {
+        if (document.readyState === 'complete') renderEl();
+        else if (window.google && window.google.setOnLoadCallback) window.google.setOnLoadCallback(renderEl, true);
+        else addEventListener('load', renderEl, { once: true });
+      },
+      searchCallbacks: {
+        web: {
+          ready: (_gname, _query, _promos, results) => {
+            const list = Array.isArray(results) ? results.map((r) => ({
+              url: r.unescapedUrl || r.url || '',
+              title: r.titleNoFormatting || r.title || '',
+              snippet: r.contentNoFormatting || r.content || '',
+            })).filter((x) => x.url) : [];
+            emitResults(list);
+          },
+          rendered: (_gname, _query, _promos, resultElts) => {
+            if (!Array.isArray(resultElts) || !resultElts.length) return;
+            const list = [];
+            for (const el of resultElts) {
+              const a = el.querySelector && el.querySelector('a.gs-title[href], a[data-ctorig]');
+              if (!a) continue;
+              const u = a.dataset.ctorig || decodeSearchRedirectUrl(a.getAttribute('href') || '');
+              const title = a.textContent.replace(/\s+/g, ' ').trim();
+              const snEl = el.querySelector('.gs-snippet');
+              const snippet = snEl ? snEl.textContent.replace(/\s+/g, ' ').trim() : '';
+              if (u) list.push({ url: u, title, snippet });
+            }
+            if (list.length) emitResults(list);
+          },
+        },
+      },
+    };
+
+    const sc = document.createElement('script');
+    sc.async = true;
+    sc.src = `https://cse.google.com/cse.js?cx=${encodeURIComponent(cleanCx)}`;
+    sc.onerror = () => { clearTimeout(tm); done(null); };
+    (document.head || document.documentElement).appendChild(sc);
+  });
+  return gcseRt.readyPromise;
+}
+
+async function runBrowserGcseWidget(cx, query, { showPanel = false, timeoutMs = 6500, signal = null, onItems = null } = {}) {
+  const panel = $('#gcse-panel');
+  if ($('#gcse-host')) $('#gcse-host').textContent = hostOf(cfg.domain);
+  if (showPanel && panel) panel.classList.remove('bg-only');
+  const el = await ensureBrowserGcseElement(cx);
+  if (!el || (signal && signal.aborted)) return 0;
+
+  let collected = 0;
+  await new Promise((resolve) => {
+    if (gcseRt.activeHandler) gcseRt.activeHandler.done();
+    let finished = false;
+    let tm = null;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (tm) clearTimeout(tm);
+      if (signal) signal.removeEventListener('abort', onAbort);
+      if (gcseRt.activeHandler && gcseRt.activeHandler.done === finish) gcseRt.activeHandler = null;
+      resolve();
+    };
+    const onAbort = () => finish();
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    gcseRt.activeHandler = {
+      onItems: (items) => {
+        collected += items.length;
+        if (onItems) onItems(items);
+      },
+      done: finish,
+    };
+    tm = setTimeout(finish, timeoutMs);
+    gcseRt.lastQuery = query;
+    try { el.execute(query); } catch { finish(); }
+  });
+  return collected;
+}
+
+if ($('#gcse-hide')) {
+  $('#gcse-hide').onclick = () => $('#gcse-panel').classList.add('bg-only');
+}
+if ($('#xr-gcse-box')) {
+  $('#xr-gcse-box').addEventListener('click', (e) => {
+    const a = e.target.closest('a[href], a[data-ctorig]');
+    if (!a) return;
+    const raw = a.dataset.ctorig || a.getAttribute('href') || '';
+    const u = decodeSearchRedirectUrl(raw);
+    if (isXamUrl(u) && isXamThreadPath(u)) {
+      e.preventDefault();
+      e.stopPropagation();
+      const target = /\/(?:threads|r)\//i.test(u) ? normThread(rebase(u)) : rebase(u);
+      const title = cleanSearchTitle(a.textContent) || target;
+      if (cfg.tapAction === 'reader') openReader(target, title);
+      else openGallery(target, title);
+    }
+  });
+}
+
 async function searchForum({ q, by, exact, order, signal, onPartial }) {
   const kw = q.trim();
   const seen = new Set(), out = [];
-  let xfCount = 0, extCount = 0;
+  let xfCount = 0, cseCount = 0, boxCount = 0, liveCount = 0, extCount = 0;
+  let xfNeedAuth = false;
+  let xfSearchDisabled = false;
+  const curHost = hostOf(cfg.domain).toLowerCase() || 'xamvn.help';
+  let discoveredCx = getKnownCseCx(curHost);
 
   const isAborted = () => !!(signal && signal.aborted);
   const rmTone = normalizeViSearch;
@@ -2215,25 +2515,14 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
   const hasShortWord = kw.split(/\s+/).some((w) => w.length <= 3);
   const queryTerm = (exact || (hasShortWord && kw.includes(' '))) ? `"${kw}"` : kw;
 
-  const cleanSearchTitle = (raw) => {
-    let t = String(raw || '').replace(/\s+/g, ' ').trim();
-    t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)*\s*›\s*\d+/i, '');
-    t = t.replace(/^https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)+/i, '');
-    t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}\s*›\s*threads\s*›\s*\d+/i, '');
-    t = t.replace(/\s*[|-]\s*(?:Page\s*\d+\s*[|-]\s*)?(?:Xamvn|Diễn đàn Xàm|©\s*XAMVN|Cộng Đồng Xe Ôm).*$/i, '');
-    return t.trim();
-  };
-
-  const slugToTitle = (slug) => {
-    try {
-      return decodeURIComponent(slug).replace(/\.\d+$/, '').replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-    } catch { return slug; }
-  };
-
   // Kiểm tra liên quan theo nguyên từ (whole-word), tránh lỗi "hai" khớp nhầm vào "phải"/"khai"
   const isRelevantResult = (title, url, snippet = '', author = '', strict = false) => {
     const lowTitle = rmTone(title);
     if (/thong bao xamvn bi chan|kien thuc - ci ngoai/i.test(lowTitle) && !lowTitle.includes(kNorm)) return false;
+    if (by === 'author') {
+      const auNorm = rmTone(author);
+      return !!(auNorm && kNorm && (auNorm === kNorm || auNorm.includes(kNorm)));
+    }
     if (!kTokens.length) return true;
     const hay = rmTone(`${title} ${url} ${snippet} ${author}`);
     const hayCompact = hay.replace(/[^a-z0-9]/g, '');
@@ -2254,7 +2543,8 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     const tNorm = rmTone(item.title || '');
     const uNorm = rmTone(item.url || '');
     const sNorm = rmTone(item.snippet || '');
-    let score = item._native ? 20 : 0;
+    let score = item._native ? 35 : 0;
+    if (item._source === 'cse') score += 45;
     if (kNorm && hasWholeWord(tNorm, kNorm)) score += 120;
     if (kCompact.length >= 4 && tNorm.replace(/[^a-z0-9]/g, '').includes(kCompact)) score += 85;
     if (kCompact.length >= 4 && uNorm.replace(/[^a-z0-9]/g, '').includes(kCompact)) score += 60;
@@ -2272,12 +2562,13 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     if (order === 'relevance') {
       return [...out].sort((a, b) => (b._score || 0) - (a._score || 0));
     }
-    return [...out];
+    // Kể cả khi sắp xếp mới nhất, vẫn giữ bài khác hệ (/r/ trên xamvn.com) ở dưới bài mở trực tiếp trên domain hiện tại
+    return [...out].sort((a, b) => (b._sameDomain ? 1 : 0) - (a._sameDomain ? 1 : 0));
   };
 
   const notifyPartial = () => {
     if (onPartial && out.length > 0 && !isAborted()) {
-      onPartial({ list: sortedOut(), xfCount, extCount });
+      onPartial({ list: sortedOut(), xfCount, cseCount, boxCount, liveCount, extCount, xfNeedAuth, xfSearchDisabled, discoveredCx });
     }
   };
 
@@ -2295,91 +2586,252 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
           snippet: `Tìm thấy ${p.media.length} ảnh/video trên trang ${r.resolvedPage || 1} · Tổng ${p.last} trang`,
           meta: hostOf(finalUrl),
         }],
-        xfCount: 1,
-        extCount: 0,
+        xfCount: 1, cseCount: 0, boxCount: 0, liveCount: 1, extCount: 0, xfNeedAuth: false, xfSearchDisabled: false, discoveredCx,
       };
     } catch (e) { if (isAbortErr(e)) throw e; }
   }
 
-  const addListItems = (list, isNative = true) => {
+  const addListItems = (list, source = 'xf') => {
     if (isAborted()) return 0;
     let added = 0;
     for (const item of list) {
       if (!item || !item.url || !isXamUrl(item.url)) continue;
-      const key = threadKey(item.url);
+      const rebased = rebase(item.url);
+      const key = threadKey(rebased);
       if (seen.has(key)) continue;
       const cleanT = cleanSearchTitle(item.title) || item.title;
+      const isSameDomain = hostOf(originOf(rebased) || '').toLowerCase() === curHost;
       seen.add(key);
-      const rec = { ...item, url: rebase(item.url), title: cleanT, _native: isNative };
+      const rec = { ...item, url: rebased, title: cleanT, _native: true, _source: source, _sameDomain: isSameDomain };
       rec._score = scoreResult(rec);
       out.push(rec);
       added++;
-      if (isNative) xfCount++; else extCount++;
+      if (source === 'box') boxCount++; else xfCount++;
+      if (isSameDomain) liveCount++;
     }
     if (added > 0) notifyPartial();
     return added;
   };
 
-  const pushRawLink = (rawUrl, rawTitle, snippet = '', meta = '', checkRel = true) => {
-    if (!rawUrl || isAborted()) return;
+  const pushRawLink = (rawUrl, rawTitle, snippet = '', meta = '', checkRel = true, source = 'web') => {
+    if (!rawUrl || isAborted()) return false;
     let u = decodeSearchRedirectUrl(rawUrl);
-    if (u.includes('...') || u.includes('%E2%80%A6')) return;
+    if (u.includes('...') || u.includes('%E2%80%A6')) return false;
 
     const mPath = u.match(/\/(threads|posts)\/[^/?#]+/i) || u.match(/\/r\/(?:[^/?#]*\.)?\d{4,}/i);
     if (mPath && !/^https?:\/\//i.test(u)) u = `${cfg.domain}${mPath[0]}/`;
     else if (!/^https?:\/\//i.test(u)) u = abs(u, cfg.domain) || '';
 
-    if (!isXamUrl(u) || !isXamThreadPath(u)) return;
+    if (!isXamUrl(u) || !isXamThreadPath(u)) return false;
 
     const cleanUrl = /\/(?:threads|r)\//i.test(u) ? normThread(rebase(u)) : rebase(u);
     const key = threadKey(cleanUrl);
-    if (seen.has(key)) return;
+    if (seen.has(key)) return false;
 
     const mSlug = cleanUrl.match(/\/(?:threads|r)\/([^/?#]+)/i);
     const fallbackTitle = mSlug ? slugToTitle(mSlug[1]) : cleanUrl;
     const cleanTitle = cleanSearchTitle(rawTitle) || fallbackTitle;
-    if (!cleanTitle || cleanTitle.length < 2) return;
-    if (checkRel && !isRelevantResult(cleanTitle, cleanUrl, snippet, '', false)) return;
+    if (!cleanTitle || cleanTitle.length < 2) return false;
+    if (checkRel && !isRelevantResult(cleanTitle, cleanUrl, snippet, '', false)) return false;
 
+    const urlHost = hostOf(originOf(cleanUrl) || '').toLowerCase();
+    const isSameDomain = urlHost === curHost;
     seen.add(key);
+    const finalMeta = !isSameDomain
+      ? `${meta || 'Web'} · ${urlHost} (khác hệ)`
+      : (meta || 'Kho lưu trữ Xamvn');
     const rec = {
-      url: cleanUrl, title: cleanTitle,
-      prefix: meta.includes('Kho lưu trữ') ? 'Lưu trữ' : '',
-      isSticky: false, author: '',
+      url: cleanUrl,
+      title: cleanTitle,
+      prefix: source === 'cse' ? 'Google Xamvn' : (meta.includes('Kho lưu trữ') ? 'Lưu trữ' : ''),
+      isSticky: false,
+      author: '',
       snippet: String(snippet || '').replace(/\s+/g, ' ').trim(),
-      meta: meta || 'Kho lưu trữ Xamvn',
-      _native: false,
+      meta: finalMeta,
+      _native: source === 'cse' && isSameDomain,
+      _source: source,
+      _sameDomain: isSameDomain,
     };
     rec._score = scoreResult(rec);
-    // Bài thuộc hệ /r/ của xamvn.com (CSDL khác) thường bị Cloudflare chặn khi đang dùng domain /threads/ -> đẩy xuống sau
-    if (hostOf(originOf(cleanUrl) || '') !== hostOf(cfg.domain)) rec._score -= 60;
+    // Bài thuộc hệ /r/ của xamvn.com (CSDL khác) khi đang dùng xamvn.help thường bị Cloudflare chặn -> đẩy xuống cuối
+    if (!isSameDomain) rec._score -= 120;
     out.push(rec);
-    extCount++;
+    if (source === 'cse') cseCount++;
+    else extCount++;
+    if (isSameDomain) liveCount++;
     notifyPartial();
+    return true;
   };
 
   if (!cachedXfToken && (AUTO_AUTH.login || cfg.cookie) && !isAborted()) {
     await ensureAuth(false);
   }
 
-  // LUỒNG 1: XenForo 2 (thử grouped=1 trước, dự phòng không grouped + toàn bộ nội dung, phát hiện yêu cầu đăng nhập)
-  let xfNeedAuth = false;
+  let cachedHomeHtml = '';
+  const adoptCxFromHtml = (html) => {
+    const cx = extractGoogleCseCx(html);
+    if (cx) {
+      discoveredCx = rememberCseCx(cx, curHost);
+      return discoveredCx;
+    }
+    return '';
+  };
+
+  // Phát hiện mã cx của Google Search nhúng trên diễn đàn (hỗ trợ CMTV/XF2A-GoogleSearch, [XB] Google Search & PSE chuẩn)
+  let cxDiscoveryPromise = null;
+  const discoverGoogleCseCx = () => {
+    if (discoveredCx) return Promise.resolve(discoveredCx);
+    if (cxDiscoveryPromise) return cxDiscoveryPromise;
+    cxDiscoveryPromise = (async () => {
+      const probeUrls = [
+        `${cfg.domain}/google-search/?q=${encodeURIComponent(kw)}`,
+        `${cfg.domain}/search/?type=google`,
+        `${cfg.domain}/`,
+      ];
+      let customGooglePath = '';
+      await Promise.allSettled(probeUrls.map(async (u) => {
+        if (discoveredCx || isAborted()) return;
+        try {
+          const r = await fx(u, { allowErrorStatus: true, timeoutMs: 7500, signal });
+          if (u === `${cfg.domain}/` && r.html) cachedHomeHtml = r.html;
+          if (adoptCxFromHtml(r.html)) return;
+          // Dò đường dẫn formaction tùy biến (VD: /gsearch/ hoặc /google-search/)
+          const mForm = String(r.html || '').match(/(?:formaction|action)=["']([^"']*(?:google-search|gsearch|cse)[^"']*)["']/i);
+          if (mForm && mForm[1] && !customGooglePath) customGooglePath = mForm[1];
+        } catch {}
+      }));
+      if (!discoveredCx && customGooglePath && !isAborted()) {
+        try {
+          const u = abs(customGooglePath, cfg.domain);
+          if (u && isXamUrl(u)) {
+            const sep = u.includes('?') ? '&' : '?';
+            const r = await fx(`${u}${sep}q=${encodeURIComponent(kw)}`, { allowErrorStatus: true, timeoutMs: 7000, signal });
+            adoptCxFromHtml(r.html);
+          }
+        } catch {}
+      }
+      return discoveredCx;
+    })();
+    return cxDiscoveryPromise;
+  };
+
+  // LUỒNG 1: Google Search nhúng của diễn đàn (Chính trên xamvn.help: API JSONP trình duyệt -> Proxy fallback -> Widget cse.js chính thức)
+  const taskGoogleCSE = (async () => {
+    if (by === 'author' || isAborted()) return;
+    try {
+      const cx = await discoverGoogleCseCx();
+      if (!cx || isAborted()) return;
+
+      // Bước 1a: Tải cấu hình token cse.js (qua proxy, thử cả cse.google.com và www.google.com/cse)
+      if (!cachedCse || cachedCse.cx !== cx || Date.now() - cachedCse.t > 1800000) {
+        const cseJsUrls = [
+          `https://cse.google.com/cse.js?cx=${encodeURIComponent(cx)}`,
+          `https://www.google.com/cse/cse.js?cx=${encodeURIComponent(cx)}`,
+        ];
+        for (const jsUrl of cseJsUrls) {
+          if (isAborted()) return;
+          try {
+            const cseScript = await fx(jsUrl, { allowErrorStatus: true, timeoutMs: 7000, signal, ua: DESKTOP_UA, referer: `${cfg.domain}/` });
+            const parsed = parseGoogleCseConfig(cseScript.html);
+            if (parsed) {
+              cachedCse = { cx, ...parsed, t: Date.now() };
+              break;
+            }
+          } catch {}
+        }
+      }
+
+      // Bước 1b: Gọi cse/element/v1 (ưu tiên JSONP trực tiếp từ IP người dùng, dự phòng qua proxy với Referer chuẩn)
+      if (cachedCse && cachedCse.cx === cx && !isAborted()) {
+        const fetchCsePage = async (start, useDateSort) => {
+          const params = new URLSearchParams({
+            rsz: 'filtered_cse',
+            num: '10',
+            hl: 'vi',
+            source: 'gcsc',
+            cselibv: cachedCse.ver,
+            cx,
+            q: kw,
+            safe: 'off',
+            cse_tok: cachedCse.tok,
+            rurl: '',
+          });
+          if (start > 0) params.set('start', String(start));
+          if (useDateSort) params.set('sort', 'date');
+          if (cachedCse.exp) params.set('exp', cachedCse.exp);
+          const baseUrl = `https://cse.google.com/cse/element/v1?${params.toString()}`;
+
+          // Thử JSONP trực tiếp từ trình duyệt trước (tránh 429/chặn IP datacenter Vercel)
+          let data = await fetchGoogleCseJsonp(baseUrl, 5500, signal);
+          if ((!data || data.error || !Array.isArray(data.results)) && !isAborted()) {
+            try {
+              const r = await fx(`${baseUrl}&callback=cb`, {
+                allowErrorStatus: true, timeoutMs: 7500, signal, ua: DESKTOP_UA, referer: 'https://cse.google.com/',
+              });
+              const pData = parseGoogleCseJsonp(r.html);
+              if (pData) data = pData;
+            } catch {}
+          }
+          if (!data) return { count: 0, error: false };
+          if (data.error) {
+            if (data.error.code === 400 || data.error.code === 403) cachedCse = null;
+            return { count: 0, error: true };
+          }
+          const items = Array.isArray(data.results) ? data.results : [];
+          for (const item of items) {
+            pushRawLink(item.unescapedUrl || item.url, item.titleNoFormatting || item.title, item.contentNoFormatting || item.content, 'Google Search Xamvn', false, 'cse');
+          }
+          return { count: items.length, error: false };
+        };
+
+        const wantDate = order === 'date';
+        let r1 = await fetchCsePage(0, wantDate);
+        // Nếu CSE không bật sort=date thì thử lại không truyền sort
+        if (r1.count === 0 && wantDate && cachedCse && !isAborted()) {
+          r1 = await fetchCsePage(0, false);
+        }
+        if (r1.count >= 8 && cachedCse && !isAborted()) {
+          const r2 = await fetchCsePage(10, wantDate && !r1.error);
+          if (r2.count >= 8 && cachedCse && !isAborted()) {
+            await fetchCsePage(20, wantDate && !r1.error);
+          }
+        }
+      }
+
+      // Bước 1c: Nếu API JSONP/Proxy trả ít hơn 3 kết quả -> chạy trực tiếp Google CSE Element chính thức trên trình duyệt!
+      if (cseCount < 3 && !isAborted()) {
+        await runBrowserGcseWidget(cx, kw, {
+          showPanel: false,
+          timeoutMs: 6500,
+          signal,
+          onItems: (items) => {
+            for (const item of items) {
+              pushRawLink(item.url, item.title, item.snippet, 'Google Search Xamvn', false, 'cse');
+            }
+          },
+        });
+      }
+    } catch {}
+  })();
+
+  // LUỒNG 2: XenForo 2 nội bộ (Tự phát hiện site tắt search nội bộ / chuyển sang /google-search để không lặp thừa)
   const checkXfBlockMsg = (html) => {
-    if (!html) return { empty: false, needAuth: false };
+    if (!html) return { empty: false, needAuth: false, isGoogleOnly: false };
+    const isGoogleOnly = /blockMessage--CMTV_GoogleSearch|google-search-results|<gcse:search|gcse-search/i.test(html);
     const m = html.match(/<div\b[^>]*class="[^"]*\bblockMessage\b[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
-    if (!m) return { empty: false, needAuth: false };
+    if (!m) return { empty: false, needAuth: false, isGoogleOnly };
     const txt = m[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     const needAuth = /đăng nhập|must be logged in|do not have permission|không có quyền/i.test(txt);
     const empty = /No results found|Không tìm thấy kết quả|could not be completed/i.test(txt);
-    return { empty, needAuth };
+    return { empty, needAuth, isGoogleOnly };
   };
 
   const harvestXfSearchUrl = async (searchPageUrl, initialHtml = '') => {
     if (isAborted()) return;
     const base = cfg.domain;
-    const firstHtml = initialHtml || (await fx(rebase(searchPageUrl), { timeoutMs: 10000, signal })).html;
+    const firstHtml = initialHtml || (await fx(rebase(searchPageUrl), { timeoutMs: 9000, signal })).html;
     const p1 = parseList(firstHtml, base);
-    addListItems(p1.list, true);
+    addListItems(p1.list, 'xf');
 
     const d = dp(firstHtml);
     const pageUrls = new Map();
@@ -2403,29 +2855,37 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
 
     if (pageUrls.size && !isAborted()) {
       const pages = await Promise.allSettled(
-        [...pageUrls.values()].map((u) => fx(u, { timeoutMs: 9000, signal })),
+        [...pageUrls.values()].map((u) => fx(u, { timeoutMs: 8500, signal })),
       );
       for (const mp of pages) {
-        if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, true);
+        if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, 'xf');
       }
     }
 
     if (p1.olderUrl && xfCount < 25 && !isAborted()) {
       try {
-        const olderRes = await fx(rebase(p1.olderUrl), { allowErrorStatus: true, timeoutMs: 9000, signal });
+        const olderRes = await fx(rebase(p1.olderUrl), { allowErrorStatus: true, timeoutMs: 8500, signal });
         if (olderRes.status < 400 && (olderRes.html.includes('structItem') || olderRes.html.includes('contentRow'))) {
-          addListItems(parseList(olderRes.html, base).list, true);
+          addListItems(parseList(olderRes.html, base).list, 'xf');
         }
       } catch {}
     }
   };
 
+  let xfRedirectedToGoogle = false;
   const runXfSearchAttempt = async (kwToUse, modeToUse = by, ordToUse = order || 'relevance', useGrouped = true) => {
-    if (isAborted() || xfNeedAuth) return;
+    if (isAborted() || xfNeedAuth || xfSearchDisabled || xfRedirectedToGoogle) return;
     if (!cachedXfToken) {
-      const formPage = await fx(`${cfg.domain}/search/`, { allowErrorStatus: true, timeoutMs: 8000, signal });
+      const formPage = await fx(`${cfg.domain}/search/`, { allowErrorStatus: true, timeoutMs: 7500, signal });
+      adoptCxFromHtml(formPage.html);
       const st = checkXfBlockMsg(formPage.html);
+      if (/\/google-search/i.test(formPage.url || '') || (st.isGoogleOnly && !/name="keywords"/i.test(formPage.html || ''))) {
+        xfSearchDisabled = true;
+        xfSearchDisabledByHost.add(curHost);
+        return;
+      }
       if (st.needAuth || formPage.status === 403) { xfNeedAuth = true; return; }
+      if (formPage.status === 404) { xfSearchDisabled = true; xfSearchDisabledByHost.add(curHost); return; }
       cachedXfToken = extractXfToken(formPage.html);
     }
 
@@ -2447,6 +2907,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     const isSearchResultHtml = (r) => {
       if (!r || !r.html) return false;
       const u = String(r.url || '');
+      if (/\/google-search/i.test(u)) return false;
       const hasList = r.html.includes('contentRow') || r.html.includes('structItem');
       if (!hasList) return false;
       return /\/search\//i.test(u) || /data-template="search_results"/i.test(r.html) || r.html.includes('contentRow-title');
@@ -2454,30 +2915,49 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
 
     const res = await fx(`${cfg.domain}/search/search`, {
       method: 'POST', contentType: 'application/x-www-form-urlencoded',
-      body: buildBody(cachedXfToken, false), allowErrorStatus: true, timeoutMs: 10000, signal,
+      body: buildBody(cachedXfToken, false), allowErrorStatus: true, timeoutMs: 9000, signal,
     });
+    adoptCxFromHtml(res.html);
+    if (/\/google-search/i.test(res.url || '') || /blockMessage--CMTV_GoogleSearch/i.test(res.html || '')) {
+      xfRedirectedToGoogle = true;
+      return;
+    }
     if (isSearchResultHtml(res)) {
       await harvestXfSearchUrl(res.url || `${cfg.domain}/search/`, res.html);
       return;
     }
     const msgState = checkXfBlockMsg(res.html);
     if (msgState.needAuth || res.status === 403) { xfNeedAuth = true; return; }
+    if (res.status === 404 || msgState.isGoogleOnly) { xfSearchDisabled = true; return; }
     if (msgState.empty) return;
 
     if (isAborted()) return;
-    const freshForm = await fx(`${cfg.domain}/search/`, { allowErrorStatus: true, timeoutMs: 7000, signal });
+    const freshForm = await fx(`${cfg.domain}/search/`, { allowErrorStatus: true, timeoutMs: 6500, signal });
+    adoptCxFromHtml(freshForm.html);
     const fState = checkXfBlockMsg(freshForm.html);
+    if (/\/google-search/i.test(freshForm.url || '') || (fState.isGoogleOnly && !/name="keywords"/i.test(freshForm.html || ''))) {
+      xfSearchDisabled = true;
+      xfSearchDisabledByHost.add(curHost);
+      return;
+    }
     if (fState.needAuth || freshForm.status === 403) { xfNeedAuth = true; return; }
     const freshToken = extractXfToken(freshForm.html);
     if (freshToken) {
       cachedXfToken = freshToken;
       const retryRes = await fx(`${cfg.domain}/search/search`, {
         method: 'POST', contentType: 'application/x-www-form-urlencoded',
-        body: buildBody(cachedXfToken, true), allowErrorStatus: true, timeoutMs: 10000, signal,
+        body: buildBody(cachedXfToken, true), allowErrorStatus: true, timeoutMs: 9000, signal,
       });
+      adoptCxFromHtml(retryRes.html);
+      if (/\/google-search/i.test(retryRes.url || '')) { xfRedirectedToGoogle = true; return; }
       try {
         const j = JSON.parse(retryRes.html);
-        if (j.redirect) { await harvestXfSearchUrl(abs(j.redirect, cfg.domain), ''); return; }
+        if (j.redirect) {
+          const redir = abs(j.redirect, cfg.domain);
+          if (/\/google-search/i.test(redir || '')) { xfRedirectedToGoogle = true; return; }
+          await harvestXfSearchUrl(redir, '');
+          return;
+        }
         if (Array.isArray(j.errors) && j.errors.some((x) => /đăng nhập|logged in|permission|không có quyền/i.test(String(x)))) {
           xfNeedAuth = true;
           return;
@@ -2490,90 +2970,112 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
   };
 
   const taskXenForo = (async () => {
+    if (xfSearchDisabledByHost.has(curHost) && by !== 'author') {
+      xfSearchDisabled = true;
+      return;
+    }
     try {
       await runXfSearchAttempt(queryTerm, by, order || 'relevance', true);
-      // Nếu grouped=1 không trả kết quả, thử lại không grouped (tương thích mọi cấu hình XenForo)
-      if (xfCount === 0 && !xfNeedAuth && !isAborted()) {
+      if (xfRedirectedToGoogle || xfSearchDisabled || xfNeedAuth || isAborted()) return;
+      if (xfCount === 0) {
         await runXfSearchAttempt(kw, by, order || 'relevance', false);
       }
-      if (xfCount < 15 && queryTerm !== kw && !exact && !xfNeedAuth && !isAborted()) {
+      if (xfRedirectedToGoogle || xfSearchDisabled || xfNeedAuth || isAborted()) return;
+      if (xfCount < 15 && queryTerm !== kw && !exact) {
         await runXfSearchAttempt(kw, by, 'date', true);
       }
-      if (xfCount < 15 && by === 'post' && !xfNeedAuth && !isAborted()) {
+      if (xfCount < 15 && by === 'post' && !xfRedirectedToGoogle && !xfSearchDisabled && !xfNeedAuth && !isAborted()) {
         await runXfSearchAttempt(kw, 'thread', 'date', true);
       }
-      if (xfCount < 12 && hasDiacritics && by !== 'author' && !exact && !xfNeedAuth && !isAborted()) {
+      if (xfCount < 12 && hasDiacritics && by !== 'author' && !exact && !xfRedirectedToGoogle && !xfSearchDisabled && !xfNeedAuth && !isAborted()) {
         await runXfSearchAttempt(kNorm, by === 'thread' ? 'thread' : 'post', 'date', true);
       }
-      if (xfCount === 0 && !xfNeedAuth && by !== 'author' && !isAborted()) {
+      if (xfCount === 0 && !xfRedirectedToGoogle && !xfSearchDisabled && !xfNeedAuth && by !== 'author' && !isAborted()) {
         await runXfSearchAttempt(kw, 'all', 'date', false);
       }
-      if (xfCount === 0 && !xfNeedAuth && by !== 'author' && !/\s/.test(kw) && kw.length >= 3 && !isAborted()) {
+      if (xfCount === 0 && !xfRedirectedToGoogle && !xfSearchDisabled && !xfNeedAuth && by !== 'author' && !/\s/.test(kw) && kw.length >= 3 && !isAborted()) {
         await runXfSearchAttempt(kw, 'author', 'date', true);
       }
     } catch {}
   })();
 
-  // LUỒNG 2: Web Search chạy sớm cùng XenForo (nhận cả link /threads/, /posts/ lẫn /r/<id> của xamvn.com trên mọi TLD)
+  // LUỒNG 3: Web Search ngoài (Ưu tiên đúng domain đang dùng & các mirror chung CSDL /threads/ như xamvn.help/team/work)
   const taskExternalWeb = (async () => {
     if (by === 'author' || isAborted()) return;
-    const curHost = hostOf(cfg.domain) || 'xamvn.com';
-    const qSimple = `xamvn ${kw}`;
-    const qYahoo1 = `"${kw}" xamvn`;
-    const qYahoo2 = hasDiacritics ? `${kNorm} xamvn` : `${tagSlug} xamvn`;
+    const isRFlavor = cfg.threadRoute === '/r/';
     const qSiteCur = `site:${curHost} ${kw}`;
+    const qSimple = `xamvn ${kw}`;
+    const qXeOm = `"Cộng Đồng Xe Ôm" ${kw}`;
+    const qAltMirror1 = curHost === 'xamvn.team' ? `site:xamvn.help ${kw}` : `site:xamvn.team ${kw}`;
+    const qAltMirror2 = curHost === 'xamvn.work' ? `site:xamvn.blog ${kw}` : `site:xamvn.work ${kw}`;
 
-    const seUrls = [
-      `https://www.bing.com/search?q=${encodeURIComponent(qSimple)}&count=30`,
+    const seUrls = isRFlavor ? [
       `https://www.bing.com/search?q=${encodeURIComponent(qSiteCur)}&count=30`,
-      `https://search.yahoo.com/search?p=${encodeURIComponent(qYahoo1)}&n=30`,
-      `https://uk.search.yahoo.com/search?p=${encodeURIComponent(qYahoo2)}&n=30`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qSiteCur)}&n=30`,
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(qSiteCur)}`,
       `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(qSimple)}`,
-      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(qSimple)}`,
-      `https://search.brave.com/search?q=${encodeURIComponent(qSimple)}&source=web`,
+      `https://search.brave.com/search?q=${encodeURIComponent(qSiteCur)}&source=web`,
+      `https://www.bing.com/search?q=${encodeURIComponent(qSimple)}&count=30`,
+    ] : [
+      `https://www.bing.com/search?q=${encodeURIComponent(qSiteCur)}&count=30`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qSiteCur)}&n=30`,
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(qSiteCur)}`,
+      `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(qSiteCur)}`,
+      `https://search.brave.com/search?q=${encodeURIComponent(qSiteCur)}&source=web`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qXeOm)}&n=30`,
+      `https://www.bing.com/search?q=${encodeURIComponent(qXeOm)}&count=25`,
+      `https://uk.search.yahoo.com/search?p=${encodeURIComponent(qAltMirror1)}&n=20`,
+      `https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(qAltMirror2)}`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qSimple)}&n=20`,
     ];
+
+    const extractAnchorTitle = (a) => {
+      const titleEl = a.querySelector('h2, h3, .title, .fc-emerald') || a;
+      const clone = titleEl.cloneNode(true);
+      clone.querySelectorAll('cite, .cite, .url, .b_attribution, .compText, .fz-ms, [class*="breadcrumb"], [class*="domain"], [class*="url"]').forEach((el) => el.remove());
+      return clone.textContent.replace(/\s+/g, ' ').trim();
+    };
 
     await Promise.allSettled(seUrls.map(async (u) => {
       if (isAborted()) return;
       try {
-        const res = await fx(u, { allowErrorStatus: true, timeoutMs: 9000, signal, ua: DESKTOP_UA });
+        const res = await fx(u, { allowErrorStatus: true, timeoutMs: 8500, signal, ua: DESKTOP_UA });
         if (!res.html) return;
         const d = dp(res.html);
         d.querySelectorAll('a[href]').forEach((a) => {
           const rawHref = a.getAttribute('href') || '';
           if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
           const decoded = decodeSearchRedirectUrl(rawHref);
-          if (!/(xamvn|xamvl)\./i.test(decoded) || !isXamThreadPath(decoded)) return;
-          const titleEl = a.querySelector('h2, h3, .title, .fc-emerald') || a;
-          const text = titleEl.textContent.replace(/\s+/g, ' ').trim();
+          if (!isXamUrl(decoded) || !isXamThreadPath(decoded)) return;
+          const text = extractAnchorTitle(a);
           const row = a.closest('li, tr, article, .algo, .b_algo, .result, div');
           const snEl = row ? row.querySelector('.compText, .b_caption p, .result__snippet, .result-snippet, .snippet-description, p') : null;
           const snippet = (snEl ? snEl.textContent : (row ? row.textContent : '')).replace(/\s+/g, ' ').trim().slice(0, 260);
-          pushRawLink(decoded, text, snippet, 'Kho lưu trữ Web', true);
+          pushRawLink(decoded, text, snippet, 'Tìm kiếm Web', true, 'web');
         });
       } catch {}
     }));
   })();
 
-  // LUỒNG 3: Tags (thử cả dạng gạch nối và dạng viết liền, chỉ nhận khi thực sự là trang tag)
+  // LUỒNG 4: Tags (thử cả dạng gạch nối và dạng viết liền, chỉ nhận khi thực sự là trang tag)
   const taskTags = (async () => {
     if (!tagSlug || by === 'author' || isAborted()) return;
     const slugs = [...new Set([tagSlug, kCompact !== tagSlug && kCompact.length >= 4 ? kCompact : ''].filter(Boolean))];
     await Promise.allSettled(slugs.map(async (sl) => {
       if (isAborted()) return;
       try {
-        const tagRes = await fx(`${cfg.domain}/tags/${sl}/`, { allowErrorStatus: true, timeoutMs: 8000, signal });
+        const tagRes = await fx(`${cfg.domain}/tags/${sl}/`, { allowErrorStatus: true, timeoutMs: 7500, signal });
         const isTagPage = /\/tags\//i.test(tagRes.url || '') && (/data-template="tag_view"/i.test(tagRes.html) || tagRes.html.includes('contentRow'));
         if (tagRes.status < 400 && isTagPage) {
           const base = originOf(tagRes.url) || cfg.domain;
           const p1 = parseList(tagRes.html, base);
-          addListItems(p1.list, true);
+          addListItems(p1.list, 'xf');
           if (p1.last > 1 && !isAborted()) {
             const more = await Promise.allSettled(
-              [2, 3].filter((p) => p <= p1.last).map((p) => fx(`${cfg.domain}/tags/${sl}/page-${p}`, { timeoutMs: 8000, signal })),
+              [2, 3].filter((p) => p <= p1.last).map((p) => fx(`${cfg.domain}/tags/${sl}/page-${p}`, { timeoutMs: 7500, signal })),
             );
             for (const mp of more) {
-              if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, true);
+              if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, 'xf');
             }
           }
         }
@@ -2581,63 +3083,25 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     }));
   })();
 
-  // LUỒNG 4: Google CSE (lấy tới 20 kết quả)
-  const taskGoogleCSE = (async () => {
-    if (by === 'author' || isAborted()) return;
-    try {
-      if (!cachedCse || Date.now() - cachedCse.t > 1800000) {
-        const gsPage = await fx(`${cfg.domain}/google-search/?q=${encodeURIComponent(kw)}`, { allowErrorStatus: true, timeoutMs: 7500, signal });
-        const mCx = gsPage.html.match(/cse\.js\?cx=([a-zA-Z0-9:_=-]+)/i) || gsPage.html.match(/["']cx["']\s*:\s*["']([a-zA-Z0-9:_=-]+)["']/i);
-        if (mCx) {
-          const cx = mCx[1];
-          const cseScript = await fx(`https://cse.google.com/cse.js?cx=${encodeURIComponent(cx)}`, { allowErrorStatus: true, timeoutMs: 7000, signal, ua: DESKTOP_UA });
-          const mTok = cseScript.html.match(/"cse_token"\s*:\s*"([^"]+)"/);
-          const mVer = cseScript.html.match(/"cselibVersion"\s*:\s*"([^"]+)"/);
-          if (mTok) cachedCse = { cx, tok: mTok[1], ver: mVer ? mVer[1] : '8435450f13508ca1', t: Date.now() };
-        }
-      }
-      if (!cachedCse || isAborted()) return;
-      const { cx, tok, ver } = cachedCse;
-      const sortParam = order === 'date' ? '&sort=date' : '';
-      const fetchCsePage = async (start) => {
-        const r = await fx(`https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=10&start=${start}&hl=vi&source=gcsc&cselibv=${encodeURIComponent(ver)}&cx=${encodeURIComponent(cx)}&q=${encodeURIComponent(kw)}&safe=off&cse_tok=${encodeURIComponent(tok)}${sortParam}&exp=csqr,cc&callback=cb`, { allowErrorStatus: true, timeoutMs: 7500, signal, ua: DESKTOP_UA });
-        const jsonMatch = (r.html || '').match(/cb\(([\s\S]*)\)\s*;?\s*$/);
-        if (!jsonMatch) return 0;
-        const data = JSON.parse(jsonMatch[1]);
-        const items = data.results || [];
-        for (const item of items) {
-          pushRawLink(item.unescapedUrl || item.url, item.titleNoFormatting || item.title, item.contentNoFormatting || item.content, 'Google Search Xamvn', false);
-        }
-        return items.length;
-      };
-      const n1 = await fetchCsePage(0);
-      if (n1 >= 8 && !isAborted()) await fetchCsePage(10);
-    } catch {}
-  })();
-
-  // LUỒNG 5: Wayback Machine CDX (quét cả xamvn.com/r/* lẫn các domain /threads/* bằng đúng cú pháp prefix CDX)
+  // LUỒNG 5: Wayback Machine CDX (chỉ quét domain có slug trong URL để tránh lãng phí slot)
   const taskWaybackCDX = (async () => {
     if (by === 'author' || !kTokens.length || isAborted()) return;
     const filterStr = kTokens.map((tk) => `filter=${encodeURIComponent(`original:(?i).*${tk}.*`)}`).join('&');
     const prefixSlug = tagSlug || kTokens[0];
     const cdxTasks = [
       {
-        dom: 'xamvn.com', route: 'r',
-        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/${encodeURIComponent(prefixSlug)}*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=30`,
+        dom: 'xamvn.com',
+        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/${encodeURIComponent(prefixSlug)}*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=25`,
       },
-      {
-        dom: 'xamvn.com', route: 'r',
-        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
-      },
-      ...['xamvn.help', 'xamvn.team', 'xamvn.blog', 'xamvn.com', 'xamvn.vc', 'xamvn.work'].map((dom) => ({
-        dom, route: 'threads',
-        url: `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
+      ...['xamvn.vc', 'xamvn.work'].map((dom) => ({
+        dom,
+        url: `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=30&${filterStr}`,
       })),
     ];
-    await Promise.allSettled(cdxTasks.map(async ({ dom, route, url: cdxUrl }) => {
+    await Promise.allSettled(cdxTasks.map(async ({ dom, url: cdxUrl }) => {
       if (isAborted()) return;
       try {
-        const pr = await fx(cdxUrl, { allowErrorStatus: true, timeoutMs: 11000, signal, ua: DESKTOP_UA });
+        const pr = await fx(cdxUrl, { allowErrorStatus: true, timeoutMs: 7000, signal, ua: DESKTOP_UA });
         if (pr.status === 200 && pr.html.trim().startsWith('[')) {
           const rows = JSON.parse(pr.html);
           for (let i = 1; i < rows.length; i++) {
@@ -2648,53 +3112,87 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
             const slug = m[2].replace(/\/$/, '');
             if (/^page-\d+$/i.test(slug)) continue;
             const builtUrl = foundRoute === 'r' ? `https://${dom}/r/${slug}/` : `${cfg.domain}/threads/${slug}/`;
-            pushRawLink(builtUrl, slugToTitle(slug), `Khôi phục từ kho lưu trữ ${dom}`, `Kho lưu trữ (${dom})`, false);
+            pushRawLink(builtUrl, slugToTitle(slug), `Khôi phục từ kho lưu trữ ${dom}`, `Kho lưu trữ (${dom})`, false, 'wayback');
           }
         }
       } catch {}
     }));
   })();
 
-  await Promise.allSettled([taskXenForo, taskExternalWeb, taskTags, taskGoogleCSE, taskWaybackCDX]);
+  await Promise.allSettled([taskGoogleCSE, taskXenForo, taskExternalWeb, taskTags, taskWaybackCDX]);
 
-  // LUỒNG 6: Quét dự phòng các box đang có của domain hiện tại (lọc CHẶT theo nguyên từ để không lọt bài rác)
-  if (out.length < 6 && !isAborted()) {
+  // LUỒNG 6: Quét trực tiếp 2 đợt trên domain hiện tại (trang chủ gồm widget Mới ra lò + whats-new + các box thật) khi kết quả sống < 8
+  if (liveCount < 8 && !isAborted()) {
     try {
-      let boxPaths = (F.list || []).slice(0, 8).map((b) => b.path).filter(Boolean);
-      try {
-        const home = await fx(`${cfg.domain}/`, { timeoutMs: 7000, signal });
-        const found = [...String(home.html).matchAll(/href="((?:https?:\/\/[^"\/]+)?\/(?:forums|box)\/[^"#?]+?\/?)"/gi)]
-          .map((m) => m[1].replace(/^https?:\/\/[^/]+/i, ''));
-        if (found.length) boxPaths = [...new Set([...found, ...boxPaths])].slice(0, 10);
-      } catch {}
+      let homeHtml = cachedHomeHtml;
+      if (!homeHtml) {
+        try {
+          const home = await fx(`${cfg.domain}/`, { timeoutMs: 7000, signal });
+          homeHtml = home.html || '';
+        } catch {}
+      }
+      if (homeHtml && !isAborted()) {
+        adoptCxFromHtml(homeHtml);
+        syncForumBoxesFromHtml(homeHtml, true);
+        const homeParsed = parseList(homeHtml, cfg.domain, { includeWidgets: true });
+        addListItems(homeParsed.list.filter((x) => isRelevantResult(x.title, x.url, x.meta, x.author, true)), 'box');
+      }
+
+      const validBoxRe = /^\/(?:forums|box)\/(?:[^/?#]+\.)?\d+\/?$/i;
+      const fromHome = homeHtml
+        ? [...String(homeHtml).matchAll(/href="((?:https?:\/\/[^"/]+)?\/(?:forums|box)\/[^"#?]+?\/?)"/gi)]
+          .map((m) => m[1].replace(/^https?:\/\/[^/]+/i, ''))
+          .filter((p) => validBoxRe.test(p))
+        : [];
+      const fromList = (F.list || []).map((b) => b.path).filter((p) => p && !/post-thread|mark-read|watch|rss/i.test(p));
+      const boxPaths = [...new Set([...fromList, ...fromHome])].slice(0, 8);
       const pg = (p, n) => (n === 1 ? p : `${p.replace(/\/$/, '')}/page-${n}`);
-      const scanUrls = [...new Set([
+
+      let whatsNewBase = '';
+      const scanPageAndEmit = async (u) => {
+        if (isAborted()) return;
+        try {
+          const r = await fx(u, { timeoutMs: 7000, signal });
+          if (u.endsWith('/whats-new/posts/') && r.url && /\/whats-new\/posts\/\d+/i.test(r.url)) {
+            whatsNewBase = r.url.split('?')[0].replace(/\/page-\d+$/i, '').replace(/\/+$/, '');
+          }
+          const { list } = parseList(r.html, originOf(r.url) || cfg.domain);
+          const matched = list.filter((x) => isRelevantResult(x.title, x.url, x.meta, x.author, true));
+          addListItems(matched, 'box');
+        } catch {}
+      };
+
+      // Đợt 1 (nhanh): /whats-new/posts/ + trang 1 của 6 box đầu, hiện kết quả ngay khi từng trang về
+      const wave1 = [...new Set([
         `${cfg.domain}/whats-new/posts/`,
-        `${cfg.domain}/whats-new/`,
-        `${cfg.domain}/`,
-        ...boxPaths.flatMap((p) => [1, 2, 3].map((n) => `${cfg.domain}${pg(p, n)}`)),
+        ...boxPaths.slice(0, 6).map((p) => `${cfg.domain}${pg(p, 1)}`),
       ])];
-      const pages = await Promise.allSettled(scanUrls.map((u) => fx(u, { timeoutMs: 7000, signal })));
-      for (const p of pages) {
-        if (p.status !== 'fulfilled') continue;
-        const { list } = parseList(p.value.html, originOf(p.value.url) || cfg.domain);
-        const matched = list.filter((x) => isRelevantResult(x.title, x.url, x.meta, x.author, true));
-        addListItems(matched, true);
+      await Promise.allSettled(wave1.map(scanPageAndEmit));
+
+      // Đợt 2 (nếu vẫn < 8 bài sống): trang 2-4 của /whats-new/posts/ và trang 2-3 của 5 box sôi nổi nhất
+      if (liveCount < 8 && !isAborted()) {
+        const wave2 = [...new Set([
+          ...(whatsNewBase ? [2, 3, 4].map((n) => `${whatsNewBase}/page-${n}`) : []),
+          ...boxPaths.slice(0, 5).flatMap((p) => [2, 3].map((n) => `${cfg.domain}${pg(p, n)}`)),
+        ])];
+        await Promise.allSettled(wave2.map(scanPageAndEmit));
       }
     } catch {}
   }
 
   const finalList = sortedOut();
   if (isAborted()) {
-    return { list: finalList, xfCount, extCount, xfNeedAuth, aborted: true };
+    return { list: finalList, xfCount, cseCount, boxCount, liveCount, extCount, xfNeedAuth, xfSearchDisabled, discoveredCx, aborted: true };
   }
   if (!finalList.length) {
     const err = new Error(`Không tìm thấy chủ đề nào khớp với "${kw}".`);
     err.xfNeedAuth = xfNeedAuth;
+    err.xfSearchDisabled = xfSearchDisabled;
+    err.discoveredCx = discoveredCx;
     err.query = kw;
     throw err;
   }
-  return { list: finalList, xfCount, extCount, xfNeedAuth, aborted: false };
+  return { list: finalList, xfCount, cseCount, boxCount, liveCount, extCount, xfNeedAuth, xfSearchDisabled, discoveredCx, aborted: false };
 }
 
 /* ───────── QUẢN LÝ OVERLAY, Z-INDEX ĐỘNG & KHÓA CUỘN AN TOÀN ───────── */
@@ -2875,7 +3373,7 @@ async function doSearch() {
   const mySeq = ++searchSeq;
   const ac = new AbortController();
   searchAbort = ac;
-  lastPartial = { list: [], xfCount: 0, extCount: 0 };
+  lastPartial = { list: [], xfCount: 0, cseCount: 0, boxCount: 0, liveCount: 0, extCount: 0 };
 
   document.activeElement && document.activeElement.blur();
   store.set('hist', [q, ...hist().filter((x) => x !== q)].slice(0, 8));
@@ -2887,24 +3385,35 @@ async function doSearch() {
   stopBtn.hidden = false;
   res.innerHTML = skelHTML(4);
 
-  const renderSearchState = ({ list, xfCount, extCount, xfNeedAuth = false }, statusMode = 'loading') => {
+  const renderSearchState = ({ list, xfCount = 0, cseCount = 0, boxCount = 0, liveCount = 0, extCount = 0, xfNeedAuth = false, xfSearchDisabled = false, discoveredCx = '' }, statusMode = 'loading') => {
     if (mySeq !== searchSeq) return;
-    lastPartial = { list, xfCount, extCount, xfNeedAuth };
+    lastPartial = { list, xfCount, cseCount, boxCount, liveCount, extCount, xfNeedAuth, xfSearchDisabled, discoveredCx };
     const hasAuth = !!(jar.xf_user || cfg.cookie.includes('xf_user=') || jar._authed);
-    const note = (statusMode !== 'loading' && xfCount === 0 && (xfNeedAuth || !hasAuth))
+    const activeCx = discoveredCx || getKnownCseCx();
+    const note = (statusMode !== 'loading' && xfCount === 0 && cseCount === 0 && !xfSearchDisabled && (xfNeedAuth || !hasAuth))
       ? `<div class="warn" style="margin-bottom:12px;padding:12px 14px"><div class="grow sm"><b>Lưu ý:</b> Tìm kiếm nội bộ Xamvn đang yêu cầu đăng nhập hoặc Cookie <code>xf_user</code>.<div style="margin-top:8px"><button class="btn sm2" data-act="go-login" style="margin:0">Đăng nhập / Dán cookie</button></div></div></div>`
       : '';
     const prefixTxt = statusMode === 'done'
       ? 'Tìm thấy'
       : (statusMode === 'stopped' ? 'Đã dừng tìm kiếm · Hiển thị' : 'Đang tải thêm… Đã thấy');
-    if (xfCount > 0 && $('#status').classList.contains('bad')) {
+    if ((xfCount > 0 || cseCount > 0 || boxCount > 0) && $('#status').classList.contains('bad')) {
       $('#status').className = 'warn ok';
       $('#st-t').textContent = 'Đã kết nối ' + hostOf(cfg.domain);
       $('#st-d').textContent = cfg.tapAction === 'reader' ? 'Chạm vào bài để mở Trình đọc chữ, hoặc nút ⊞ để xem Lưới ảnh.' : 'Chạm vào bài để mở Lưới Ảnh/Video, hoặc nút 📄 để đọc bình luận.';
       $('#st-a').innerHTML = '';
     }
+    const parts = [];
+    if (cseCount > 0) parts.push(`${cseCount} Google Xamvn`);
+    if (xfCount > 0) parts.push(`${xfCount} nội bộ`);
+    if (boxCount > 0) parts.push(`${boxCount} quét box`);
+    if (extCount > 0) parts.push(`${extCount} web/lưu trữ`);
+    const breakdown = parts.length ? ` (${parts.join(' · ')})` : '';
+    const gcseBar = (statusMode !== 'loading' && activeCx)
+      ? `<div class="row gap" style="margin:0 0 10px;flex-wrap:wrap"><button class="btn soft sm2" data-act="open-gcse" data-cx="${esc(activeCx)}" data-q="${esc(q)}" style="margin:0">Mở bảng Google Search nhúng (${esc(hostOf(cfg.domain))})</button></div>`
+      : '';
     res.innerHTML =
-      `<p class="muted sm num" style="padding:0 4px 10px">${prefixTxt} <b>${list.length}</b> chủ đề (${xfCount} trực tiếp · ${extCount} lưu trữ)</p>` +
+      `<p class="muted sm num" style="padding:0 4px 10px">${prefixTxt} <b>${list.length}</b> chủ đề${breakdown}</p>` +
+      gcseBar +
       note +
       list.map((it) => rowHTML(it)).join('');
   };
@@ -2931,14 +3440,20 @@ async function doSearch() {
         else res.innerHTML = '<p class="muted" style="text-align:center;padding:20px">Đã dừng tìm kiếm.</p>';
       } else {
         const hasAuth = !!(jar.xf_user || cfg.cookie.includes('xf_user=') || jar._authed);
-        const curHost = hostOf(cfg.domain) || 'xamvn.com';
-        const gSites = [...new Set([curHost, 'xamvn.com', 'xamvn.work', 'xamvn.help'])].map((h) => `site:${h}`).join(' OR ');
+        const curHost = hostOf(cfg.domain) || 'xamvn.help';
+        const gSites = [...new Set([curHost, 'xamvn.help', 'xamvn.team', 'xamvn.work', 'xamvn.com'])].map((h) => `site:${h}`).join(' OR ');
         const gUrl = `https://www.google.com/search?q=${encodeURIComponent(`${gSites} ${q}`)}`;
-        const authHint = (e.xfNeedAuth || !hasAuth)
-          ? '<p class="muted sm" style="margin-top:6px">Xamvn thường chặn tìm kiếm nội bộ với khách chưa đăng nhập hoặc vừa đổi tên miền. Bạn có thể bấm <b>Quét domain sống</b> ở tab Thêm, đăng nhập/dán cookie <code>xf_user</code>, hoặc mở tìm trên Google rồi dán link bài vào đây.</p>'
-          : '<p class="muted sm" style="margin-top:6px">Thử bỏ dấu tiếng Việt, rút gọn từ khóa, quét domain mới hoặc mở tìm kiếm trên Google rồi dán link chủ đề vào đây.</p>';
+        const activeCx = e.discoveredCx || getKnownCseCx();
+        const gcseBtn = activeCx
+          ? `<button class="btn sm2" data-act="open-gcse" data-cx="${esc(activeCx)}" data-q="${esc(q)}" style="margin:0">Mở Google Search nhúng</button>`
+          : '';
+        const authHint = (e.xfSearchDisabled || activeCx)
+          ? '<p class="muted sm" style="margin-top:6px">Diễn đàn này dùng Google Search nhúng thay cho tìm kiếm nội bộ XenForo. Bạn có thể bấm <b>Mở Google Search nhúng</b> ngay tại đây, thử rút gọn/bỏ dấu từ khóa, hoặc mở tìm trên Google rồi dán link bài vào đây.</p>'
+          : ((e.xfNeedAuth || !hasAuth)
+            ? '<p class="muted sm" style="margin-top:6px">Xamvn thường chặn tìm kiếm nội bộ với khách chưa đăng nhập hoặc vừa đổi tên miền. Bạn có thể bấm <b>Quét domain sống</b> ở tab Thêm, đăng nhập/dán cookie <code>xf_user</code>, hoặc mở tìm trên Google rồi dán link bài vào đây.</p>'
+            : '<p class="muted sm" style="margin-top:6px">Thử bỏ dấu tiếng Việt, rút gọn từ khóa, quét domain mới hoặc mở tìm kiếm trên Google rồi dán link chủ đề vào đây.</p>');
         res.innerHTML =
-          `<div class="card" style="padding:16px">${errHTML(e)}${authHint}<div class="row gap" style="margin-top:12px;flex-wrap:wrap"><button class="btn sm2" data-act="go-login" style="margin:0">Đăng nhập / Dán cookie</button><a class="btn soft sm2" href="${esc(gUrl)}" target="_blank" rel="noopener noreferrer" style="margin:0;text-decoration:none">Mở tìm trên Google</a></div></div>`;
+          `<div class="card" style="padding:16px">${errHTML(e)}${authHint}<div class="row gap" style="margin-top:12px;flex-wrap:wrap">${gcseBtn}<button class="btn soft sm2" data-act="go-login" style="margin:0">Cài đặt / Đăng nhập</button><a class="btn soft sm2" href="${esc(gUrl)}" target="_blank" rel="noopener noreferrer" style="margin:0;text-decoration:none">Mở tìm trên Google</a></div></div>`;
       }
     }
   } finally {
@@ -2953,6 +3468,19 @@ async function doSearch() {
 $('#go').onclick = doSearch;
 $('#q').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 $('#results').addEventListener('click', (e) => {
+  const gcseBtn = e.target.closest('[data-act="open-gcse"]');
+  if (gcseBtn) {
+    const cx = gcseBtn.dataset.cx || getKnownCseCx();
+    const query = gcseBtn.dataset.q || $('#q').value.trim();
+    if (cx && query) {
+      toast('Đang mở Google Search nhúng của ' + hostOf(cfg.domain) + '…');
+      runBrowserGcseWidget(cx, query, { showPanel: true, timeoutMs: 8000 }).then(() => {
+        const panel = $('#gcse-panel');
+        if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+    return;
+  }
   if (e.target.closest('[data-act="go-login"]')) {
     showTab('more');
     setTimeout(() => {
@@ -3087,6 +3615,8 @@ async function checkConn(allowAutoResolve = true) {
       applyActiveDomain(finalOrigin, { manual: false, threadRoute: detectedRoute, silent: false });
     }
     syncForumBoxesFromHtml(r.html, true);
+    const homeCx = extractGoogleCseCx(r.html);
+    if (homeCx) rememberCseCx(homeCx, hostOf(cfg.domain).toLowerCase());
 
     const tok = extractXfToken(r.html);
     if (tok) cachedXfToken = tok;
@@ -3106,6 +3636,8 @@ async function checkConn(allowAutoResolve = true) {
           if (isXenForoHtml(r2.html)) {
             set('threadRoute', detectThreadRouteFromHtml(r2.html));
             syncForumBoxesFromHtml(r2.html, true);
+            const c2 = extractGoogleCseCx(r2.html);
+            if (c2) rememberCseCx(c2, hostOf(scan.best).toLowerCase());
             const tok = extractXfToken(r2.html);
             if (tok) cachedXfToken = tok;
             show('ok', 'Đã tự chuyển sang ' + hostOf(scan.best), 'Domain cũ ngừng hoạt động nên app đã tự dò và kết nối sang tên miền đang sống.');
@@ -3178,15 +3710,12 @@ bindRows($('#latest'));
 
 /* ───────── CHUYÊN MỤC / BOX (CHỐNG RACE CONDITION + TỰ ĐỒNG BỘ THEO DOMAIN + GIỚI HẠN CACHE LRU) ───────── */
 const DEFAULT_FORUMS = [
-  { path: '/box/tro-chuyen-linh-tinhtm.17/', name: 'Trò chuyện linh tinh', group: 'Đại sảnh' },
-  { path: '/r/chuyen-tro-linh-tinh.19/', name: 'Chuyện trò linh tinh', group: 'Đại sảnh' },
+  { path: '/forums/2/', name: 'Chuyện trò linh tinh™', group: 'XAM Entertainment' },
+  { path: '/forums/3/', name: 'Quán con sò say', group: 'XAM Entertainment' },
+  { path: '/box/tro-chuyen-linh-tinhtm.17/', name: 'Trò chuyện linh tinh (xamvn.com)', group: 'Đại sảnh' },
+  { path: '/r/chuyen-tro-linh-tinh.19/', name: 'Chuyện trò linh tinh (cũ)', group: 'Đại sảnh' },
   { path: '/r/diem-bao.26/', name: 'Điểm báo', group: 'Đại sảnh' },
   { path: '/r/khu-vui-choi-giai-tri.10/', name: 'Khu vui chơi giải trí', group: 'Giải trí' },
-  { path: '/r/tam-su-eva-adam.22/', name: 'Tâm sự - Tình cảm', group: 'Đời sống' },
-  { path: '/r/the-thao.34/', name: 'Thể thao & Bóng đá', group: 'Giải trí' },
-  { path: '/r/cong-nghe-it.30/', name: 'Công nghệ & IT', group: 'Chuyên môn' },
-  { path: '/r/tai-chinh-chung-khoan.45/', name: 'Tài chính - Chứng khoán', group: 'Chuyên môn' },
-  { path: '/r/xe-co.38/', name: 'Xe cộ', group: 'Đời sống' },
 ];
 
 const F = {
@@ -4578,6 +5107,7 @@ function loadSettings() {
   $('#set-tap-act').value = cfg.tapAction || 'gallery';
   $('#set-domain').value = cfg.domain;
   $('#set-remote').value = cfg.remote;
+  if ($('#set-cse-cx')) $('#set-cse-cx').value = cfg.cseCx || '';
   $('#set-proxy').value = cfg.proxy;
   $('#set-key').value = cfg.key;
   $('#set-cookie').value = cfg.cookie;
@@ -4635,6 +5165,12 @@ $('#dom-scan-list').addEventListener('click', (e) => {
 });
 
 $('#set-remote').onchange = (e) => set('remote', e.target.value.trim() || '/domain.json');
+if ($('#set-cse-cx')) {
+  $('#set-cse-cx').onchange = (e) => {
+    set('cseCx', e.target.value.trim());
+    cachedCse = null;
+  };
+}
 
 async function refreshRemote(force) {
   const src = cfg.remote || '/domain.json';
@@ -4664,17 +5200,26 @@ $('#set-thumbs').onchange = (e) => set('thumbs', e.target.checked);
 $('#set-cols').onchange = (e) => { set('cols', +e.target.value); loadSettings(); };
 
 $('#test').onclick = async () => {
-  ['set-proxy', 'set-key', 'set-cookie', 'set-ua', 'set-login', 'set-pass'].forEach((id) => {
+  ['set-proxy', 'set-key', 'set-cookie', 'set-ua', 'set-login', 'set-pass', 'set-cse-cx'].forEach((id) => {
     const el = $('#' + id);
     if (el) el.dispatchEvent(new Event('change'));
   });
   const out = $('#test-out'), t0 = performance.now();
-  out.textContent = 'Đang thử kết nối & kiểm tra đăng nhập…';
+  out.textContent = 'Đang thử kết nối, kiểm tra đăng nhập & Google Search nhúng…';
   try {
     await ensureAuth(true);
     const r = await fx(cfg.domain + '/');
     const authed = isLoggedInHtml(r.html) || !!jar.xf_user || cfg.cookie.includes('xf_user=');
-    out.textContent = `✔ Kết nối ${hostOf(cfg.domain)} thành công (${Math.round(performance.now() - t0)} ms) · Trạng thái: ${authed ? 'ĐÃ ĐĂNG NHẬP (Mở khóa Full Search)' : 'CHƯA ĐĂNG NHẬP (Nhập tài khoản hoặc dán cookie xf_user)'}.`;
+    let cxFound = getKnownCseCx() || extractGoogleCseCx(r.html);
+    if (!cxFound) {
+      try {
+        const gs = await fx(`${cfg.domain}/google-search/?q=test`, { allowErrorStatus: true, timeoutMs: 7000 });
+        cxFound = extractGoogleCseCx(gs.html);
+        if (cxFound) rememberCseCx(cxFound);
+      } catch {}
+    }
+    const cseNote = cxFound ? ` · Google CSE: ✔ (${cxFound.slice(0, 14)}…)` : ' · Google CSE: chưa thấy cx';
+    out.textContent = `✔ Kết nối ${hostOf(cfg.domain)} thành công (${Math.round(performance.now() - t0)} ms) · ${authed ? 'ĐÃ ĐĂNG NHẬP' : 'CHƯA ĐĂNG NHẬP'}${cseNote}.`;
   } catch (e) { out.textContent = '✖ ' + e.message; }
   checkConn();
 };
@@ -4686,6 +5231,7 @@ function buildBackupPayload(includeSecrets = false) {
     manual: cfg.manual,
     remote: cfg.remote,
     fallbacks: cfg.fallbacks,
+    cseCx: cfg.cseCx,
     proxy: cfg.proxy,
     ua: cfg.ua,
     img: cfg.img,
@@ -4704,7 +5250,7 @@ function buildBackupPayload(includeSecrets = false) {
   }
   return {
     app: 'xam-reader',
-    version: '2.1',
+    version: '2.4',
     exportedAt: new Date().toISOString(),
     settings,
     data: {
@@ -4727,6 +5273,7 @@ function importBackupPayload(raw) {
   if (typeof s.manual === 'boolean') set('manual', s.manual);
   if (typeof s.remote === 'string') set('remote', s.remote.trim());
   if (Array.isArray(s.fallbacks)) set('fallbacks', s.fallbacks.map(normDomain).filter(Boolean));
+  if (typeof s.cseCx === 'string') set('cseCx', s.cseCx.trim());
   if (typeof s.proxy === 'string' && s.proxy.trim()) set('proxy', s.proxy.trim());
   if (typeof s.ua === 'string') set('ua', s.ua.trim());
   if (['direct', 'auto', 'own', 'wsrv'].includes(s.img)) set('img', s.img);

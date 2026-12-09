@@ -557,3 +557,31 @@ test('api/resolve-domain verifies XenForo HTML, rejects parked domains, follows 
     global.fetch = origFetch;
   }
 });
+
+test('api/proxy forwards valid custom referer and strips invalid referer schemes', async () => {
+  const origFetch = global.fetch;
+  const seenHeaders = [];
+  global.fetch = async (_urlObj, opts) => {
+    seenHeaders.push(opts.headers);
+    return makeResponse({ status: 200, body: 'ok' });
+  };
+  try {
+    const { req: r1, res: s1 } = createMockReqRes({
+      method: 'POST',
+      body: { url: 'https://1.1.1.1/test', referer: 'https://cse.google.com/' },
+    });
+    await proxyHandler(r1, s1);
+    assert.equal(s1.statusCode, 200);
+    assert.equal(seenHeaders[0].referer, 'https://cse.google.com/');
+
+    const { req: r2, res: s2 } = createMockReqRes({
+      method: 'POST',
+      body: { url: 'https://1.1.1.1/test', referer: 'javascript:alert(1)' },
+    });
+    await proxyHandler(r2, s2);
+    assert.equal(s2.statusCode, 200);
+    assert.equal(seenHeaders[1].referer, undefined);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
