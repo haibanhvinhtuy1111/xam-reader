@@ -1042,7 +1042,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
-  <p class="ver-foot">Xam Reader v2.3.1 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
+  <p class="ver-foot">Xam Reader v2.3.2 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
 </section>
 </main>
 
@@ -1624,7 +1624,11 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
   };
 
   // 1. Thử tải trực tiếp từ diễn đàn hiện tại (hỗ trợ cả /threads/, /r/ và redirect từ /posts/12345/)
-  const directRes = await fx(cleanTarget, { allowErrorStatus: true, signal });
+  let cfBlocked = false;
+  const directRes = await fx(cleanTarget, { allowErrorStatus: true, signal }).catch((e) => {
+    if (e && e.code === 'CF') { cfBlocked = true; return { status: 403, html: '', url: cleanTarget }; }
+    throw e;
+  });
   if (directRes.status < 400 && (directRes.html.includes('message--post') || directRes.html.includes('message-body'))) {
     return wrapResult(directRes, false);
   }
@@ -1639,6 +1643,7 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
       }
     } catch (e) {
       if (isAbortErr(e)) throw e;
+      if (e && e.code === 'CF') cfBlocked = true;
     }
   }
 
@@ -1652,7 +1657,10 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
 
   if (threadId && !new RegExp(`\\/${routePrefix}\\/\\d+\\/$`, 'i').test(cleanTarget)) {
     const shortIdUrl = `${targetOrigin}/${routePrefix}/${threadId}/${page > 1 ? 'page-' + page : ''}`;
-    const shortRes = await fx(shortIdUrl, { allowErrorStatus: true, timeoutMs: 8000, signal });
+    const shortRes = cfBlocked ? { status: 403, html: '' } : await fx(shortIdUrl, { allowErrorStatus: true, timeoutMs: 8000, signal }).catch((e) => {
+      if (e && e.code === 'CF') { cfBlocked = true; return { status: 403, html: '' }; }
+      throw e;
+    });
     if (shortRes.status < 400 && (shortRes.html.includes('message--post') || shortRes.html.includes('message-body'))) {
       return wrapResult(shortRes, false);
     }
@@ -1733,6 +1741,7 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
     }
   }
 
+  if (cfBlocked) throw cfErr();
   const err = new Error(
     directRes.status === 404
       ? 'Chủ đề này đã bị xóa khỏi máy chủ (HTTP 404) và chưa có bản sao lưu trên Archive.org.'
@@ -2342,6 +2351,8 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       _native: false,
     };
     rec._score = scoreResult(rec);
+    // Bài thuộc hệ /r/ của xamvn.com (CSDL khác) thường bị Cloudflare chặn khi đang dùng domain /threads/ -> đẩy xuống sau
+    if (hostOf(originOf(cleanUrl) || '') !== hostOf(cfg.domain)) rec._score -= 60;
     out.push(rec);
     extCount++;
     notifyPartial();
