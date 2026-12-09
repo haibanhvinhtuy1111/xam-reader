@@ -14,6 +14,7 @@ README.md
 tests
 .github
 ios
+ios-app
 android
 .expo
 *.ipa

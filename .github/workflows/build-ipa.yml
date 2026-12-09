@@ -4,81 +4,97 @@ on:
   push:
     branches: [ main ]
     paths:
-      - 'App.tsx'
-      - 'app.json'
-      - 'src/**'
-      - 'components/**'
-      - 'eas.json'
+      - 'ios-app/**'
+      - '.github/workflows/build-ipa.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'ios-app/**'
       - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
+    inputs:
+      app_url:
+        description: 'URL Web App Xam Reader trên Vercel'
+        required: false
+        default: 'https://xam-reader.vercel.app/'
+      bundle_id:
+        description: 'Bundle Identifier tùy chọn (LCSign có thể đổi lại khi ký)'
+        required: false
+        default: 'com.xamreader.ios'
 
 jobs:
-  build:
-    runs-on: macos-14
+  build-ipa:
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Verify Expo dependencies
-        run: |
-          if ! node -e "const p = require('./package.json'); const d = {...p.dependencies, ...p.devDependencies}; process.exit(d.expo ? 0 : 1)"; then
-            echo "::error::package.json hiện chỉ cấu hình cho bản Web PWA trên Vercel (chưa có phụ thuộc expo/react-native). Hãy cài gói Expo trước khi build IPA."
-            exit 1
-          fi
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Prebuild iOS project
-        run: npx expo prebuild --platform ios --clean
-
-      - name: Install CocoaPods
+      - name: Apply custom Web URL & Bundle ID (optional)
+        env:
+          INPUT_URL: ${{ github.event.inputs.app_url }}
+          INPUT_BUNDLE_ID: ${{ github.event.inputs.bundle_id }}
         run: |
           set -euo pipefail
-          cd ios
-          pod install
+          if [ -n "${INPUT_URL:-}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :XRDefaultWebURL ${INPUT_URL}" ios-app/Info.plist
+          fi
+          if [ -n "${INPUT_BUNDLE_ID:-}" ]; then
+            sed -i '' "s|PRODUCT_BUNDLE_IDENTIFIER: .*|PRODUCT_BUNDLE_IDENTIFIER: ${INPUT_BUNDLE_ID}|" ios-app/project.yml
+          fi
+          echo "Target Web URL: $(/usr/libexec/PlistBuddy -c 'Print :XRDefaultWebURL' ios-app/Info.plist)"
 
-      - name: Build unsigned app
+      - name: Install XcodeGen
         run: |
           set -euo pipefail
-          cd ios
-          WORKSPACE=$(find . -maxdepth 1 -name "*.xcworkspace" -print -quit | sed 's|^\./||')
-          if [ -z "$WORKSPACE" ]; then
-            echo "::error::Không tìm thấy tệp .xcworkspace trong thư mục ios/"
-            exit 1
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
           fi
-          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
-          echo "Building workspace=$WORKSPACE scheme=$SCHEME"
-          xcodebuild -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
+          xcodegen --version
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        run: |
+          set -euo pipefail
+          xcodegen generate --spec ios-app/project.yml --project ios-app
+
+      - name: Build unsigned iOS app (arm64)
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project ios-app/XamReader.xcodeproj \
+            -scheme XamReader \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios-app/build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_STYLE=Manual
 
-      - name: Package unsigned IPA on macOS
+      - name: Package Unsigned IPA for LCSign / ESign
         run: |
           set -euo pipefail
           rm -rf Payload XamReader.ipa
           mkdir -p Payload
-          APP_PATH=$(find ios/build -name "*.app" -type d | head -n 1)
+          APP_PATH=$(find ios-app/build -name "XamReader.app" -type d | head -n 1)
           if [ -z "$APP_PATH" ]; then
-            echo "::error::Không tìm thấy bundle .app sau khi xcodebuild"
+            echo "::error::Không tìm thấy XamReader.app sau khi xcodebuild"
             exit 1
           fi
+          echo "Packaging: $APP_PATH"
           cp -R "$APP_PATH" Payload/
-          chmod -R 755 Payload/
+          rm -rf Payload/XamReader.app/_CodeSignature
+          chmod -R 755 Payload/XamReader.app
+          file Payload/XamReader.app/XamReader
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" Payload/XamReader.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Print :XRDefaultWebURL" Payload/XamReader.app/Info.plist
           zip -qry XamReader.ipa Payload
+          ls -lh XamReader.ipa
 
       - name: Upload Unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: XamReader-unsigned-ipa
           path: XamReader.ipa
+          retention-days: 30
