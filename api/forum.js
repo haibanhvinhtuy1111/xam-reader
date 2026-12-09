@@ -1,7 +1,22 @@
 // api/forum.js - CommonJS Serverless function lấy danh sách chủ đề theo Box (không phụ thuộc cheerio)
 const { UA, HttpError, assertPublic, authorized, createAbortGuard } = require('./_lib');
 
-const DEFAULT_MIRRORS = ['https://xamvn.work', 'https://xamvn.id', 'https://xamvn.vc'];
+let staticDomainCfg = { domain: 'https://xamvn.com', fallbacks: [] };
+try {
+  staticDomainCfg = require('../domain.json');
+} catch {}
+
+const DEFAULT_MIRRORS = [...new Set([
+  ...(process.env.XAMVN_DOMAINS ? String(process.env.XAMVN_DOMAINS).split(/[,\s]+/).filter(Boolean) : []),
+  staticDomainCfg.domain,
+  ...(Array.isArray(staticDomainCfg.fallbacks) ? staticDomainCfg.fallbacks : []),
+  'https://xamvn.com',
+  'https://xamvn.work',
+  'https://xamvn.help',
+  'https://xamvn.team',
+  'https://xamvn.id',
+  'https://xamvn.vc',
+].filter(Boolean))];
 const VALID_FORUM_ID_RE = /^[a-z0-9][a-z0-9._-]{0,120}$/i;
 const VALID_ORDERS = new Set([
   'last_post_date',
@@ -117,15 +132,15 @@ function parseForumHtml(html, domain = '') {
     const titleBlocks = extractTagBlocks(inner, 'div', 'structItem-title');
     const titleHtml = titleBlocks.length ? titleBlocks[0].innerHtml : inner;
 
-    // Lấy toàn bộ thẻ <a> trong .structItem-title
+    // Lấy toàn bộ thẻ <a> trong .structItem-title (hỗ trợ cả /threads/ và /r/ của xamvn.com)
     const linkMatches = [...titleHtml.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)];
     let mainLink = null;
     for (const lm of linkMatches) {
       const attrs = lm[1];
       const cls = getAttr(attrs, 'class');
       const href = getAttr(attrs, 'href');
-      if (/\blabelLink\b/i.test(cls)) continue;
-      if (/\/threads\//i.test(href)) {
+      if (/\blabelLink\b/i.test(cls) || /[?&]prefix_id=/i.test(href)) continue;
+      if (/\/(?:threads|r)\//i.test(href)) {
         mainLink = { href, text: stripTags(lm[2]) };
       }
     }
@@ -136,7 +151,7 @@ function parseForumHtml(html, domain = '') {
     if (!mainLink || !mainLink.text) continue;
 
     const rawHref = mainLink.href || '';
-    const threadIdMatch = rawHref.match(/\/?threads\/([^/?#]+)/i);
+    const threadIdMatch = rawHref.match(/\/?(?:threads|r)\/([^/?#]+)/i);
     const id = threadIdMatch ? threadIdMatch[1] : rawHref;
     if (!id || seenIds.has(id)) continue;
     seenIds.add(id);
@@ -309,6 +324,7 @@ async function handler(req, res) {
     const pageSegment = currentPage > 1 ? `page-${currentPage}` : '';
 
     const paths = [
+      `/box/${forumId}/${pageSegment}${qs}`,
       `/r/${forumId}/${pageSegment}${qs}`,
       `/forums/${forumId}/${pageSegment}${qs}`,
     ];
