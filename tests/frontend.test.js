@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -19,6 +20,8 @@ test('vercel.json and manifest.webmanifest are valid JSON with required headers'
   const swRule = vercel.headers.find((h) => h.source === '/sw.js');
   assert.ok(swRule, 'Missing /sw.js header rule');
   assert.ok(swRule.headers.some((h) => h.key === 'Cache-Control' && /no-cache/.test(h.value)));
+  assert.ok(vercel.headers.some((h) => h.source === '/styles.css'), 'Missing /styles.css header rule in vercel.json');
+  assert.ok(vercel.headers.some((h) => h.source === '/js/(.*)'), 'Missing /js/(.*) header rule in vercel.json');
 
   const manifest = JSON.parse(read('manifest.webmanifest'));
   assert.equal(manifest.start_url, '/');
@@ -51,23 +54,42 @@ test('CI workflows: build-ipa.yml and test.yml are valid and target Node 22', ()
   assert.match(ci, /npm test/);
 });
 
-test('sw.js parses cleanly and has no Date.now() cache leak', () => {
+test('sw.js parses cleanly, caches modular assets, and has no Date.now() cache leak', () => {
   const sw = read('sw.js');
   assert.doesNotMatch(sw, /Date\.now\s*\(/, 'sw.js must not use Date.now() for CACHE_NAME');
   assert.doesNotThrow(() => new vm.Script(sw, { filename: 'sw.js' }));
+  for (const asset of ['/styles.css', '/js/zip.js', '/js/ui-enhance.js', '/js/hls-loader.js']) {
+    assert.ok(sw.includes(asset), `sw.js STATIC_ASSETS missing ${asset}`);
+  }
 });
 
-test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, and all v2.1+ features exist', () => {
+test('index.html, styles.css, and js/*.js compile cleanly, all DOM IDs & icon names are valid, and all v2.1–v3.0 features exist', () => {
   const html = read('index.html');
+  const css = read('styles.css');
+  assert.match(html, /<link\s+rel="stylesheet"\s+href="\/styles\.css">/i, 'index.html must link external /styles.css');
 
-  // 1. Kiểm tra cú pháp toàn bộ thẻ <script> trong index.html
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
-  assert.ok(scripts.length >= 2, 'Expected bootstrap and main script blocks');
-  scripts.forEach((code, idx) => {
-    assert.doesNotThrow(() => new vm.Script(code, { filename: `index.html#script-${idx}` }));
+  // 1. Kiểm tra cú pháp toàn bộ thẻ <script> (hỗ trợ cả classic và ES module) và các module trong js/*.js
+  const scriptMatches = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scriptMatches.length >= 2, 'Expected bootstrap and main script blocks');
+  scriptMatches.forEach((m, idx) => {
+    const attrs = m[1] || '';
+    const code = m[2] || '';
+    if (/type\s*=\s*["']module["']/i.test(attrs)) {
+      assert.doesNotThrow(() => {
+        execFileSync(process.execPath, ['--input-type=module', '--check'], { input: code, stdio: 'pipe' });
+      }, `Syntax error in index.html module script #${idx}`);
+    } else {
+      assert.doesNotThrow(() => new vm.Script(code, { filename: `index.html#script-${idx}` }));
+    }
   });
+  for (const modRel of ['js/zip.js', 'js/ui-enhance.js', 'js/hls-loader.js']) {
+    const modCode = read(modRel);
+    assert.doesNotThrow(() => {
+      execFileSync(process.execPath, ['--input-type=module', '--check'], { input: modCode, stdio: 'pipe' });
+    }, `Syntax error in ${modRel}`);
+  }
 
-  const mainScript = scripts[scripts.length - 1];
+  const mainScript = scriptMatches[scriptMatches.length - 1][2];
 
   // 2. Kiểm tra toàn bộ ID tĩnh được truy vấn bởi $('#...') tồn tại trong HTML
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
@@ -89,11 +111,11 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
     assert.ok(definedIcons.has(name), `HTML uses undefined icon data-ic="${name}"`);
   }
 
-  // 4. Kiểm tra đầy đủ tính năng v2.1 + bộ nâng cấp tìm kiếm & hiệu năng mới
-  assert.match(html, /html\[data-theme="dark"\]/, 'Missing Dark theme');
-  assert.match(html, /html\[data-theme="sepia"\]/, 'Missing Sepia theme');
-  assert.match(html, /--post-fs:/, 'Missing adjustable font size CSS var');
-  assert.match(html, /content-visibility:\s*auto/, 'Missing content-visibility: auto performance CSS');
+  // 4. Kiểm tra đầy đủ tính năng v2.1 + bộ nâng cấp tìm kiếm & hiệu năng
+  assert.match(css, /html\[data-theme="dark"\]/, 'Missing Dark theme');
+  assert.match(css, /html\[data-theme="sepia"\]/, 'Missing Sepia theme');
+  assert.match(css, /--post-fs:/, 'Missing adjustable font size CSS var');
+  assert.match(css, /content-visibility:\s*auto/, 'Missing content-visibility: auto performance CSS');
   assert.match(mainScript, /raiseOv\(/, 'Missing dynamic overlay z-index fix');
   assert.match(mainScript, /isPostOrGotoUrl/, 'Missing /posts redirect handler');
   assert.match(mainScript, /Promise\.allSettled\(\s*archiveDomains\.map/, 'Missing parallel Wayback recovery');
@@ -112,10 +134,10 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /importBackupPayload/, 'Missing JSON backup import');
 
   // 5. Chống tái diễn lỗi cuộn chuột desktop & lỗi tìm kiếm 0 kết quả (v2.2.1)
-  assert.match(html, /html\s*\{[^}]*overflow-x:\s*clip;/, 'html must use overflow-x: clip (not hidden) for desktop mouse wheel');
-  assert.doesNotMatch(html, /html,\s*body\s*\{[^}]*overflow-x:\s*hidden/, 'Must NOT set overflow-x: hidden on html, body together');
-  assert.doesNotMatch(html, /html,\s*body\s*\{[^}]*overscroll-behavior-y:\s*none/, 'Must NOT block wheel chaining on html, body');
-  assert.match(html, /\.g-scroll\s*\{[^}]*min-height:\s*0;/, '.g-scroll inside flex overlay must set min-height: 0');
+  assert.match(css, /html\s*\{[^}]*overflow-x:\s*clip;/, 'html must use overflow-x: clip (not hidden) for desktop mouse wheel');
+  assert.doesNotMatch(css, /html,\s*body\s*\{[^}]*overflow-x:\s*hidden/, 'Must NOT set overflow-x: hidden on html, body together');
+  assert.doesNotMatch(css, /html,\s*body\s*\{[^}]*overscroll-behavior-y:\s*none/, 'Must NOT block wheel chaining on html, body');
+  assert.match(css, /\.g-scroll\s*\{[^}]*min-height:\s*0;/, '.g-scroll inside flex overlay must set min-height: 0');
   const bodyLockWrites = mainScript.match(/document\.body\.style\.overflow\s*=/g) || [];
   assert.equal(bodyLockWrites.length, 1, 'document.body.style.overflow should only be mutated inside syncBodyLock()');
   assert.match(mainScript, /const syncBodyLock =/, 'Missing syncBodyLock helper');
@@ -140,7 +162,7 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
 
   // 8. Tăng tốc tải ảnh & video, đính kèm auth POST /api/img, fast-lane theo host & fallback video (v2.5)
   assert.match(html, /rel="preconnect"\s+href="https:\/\/wsrv\.nl"/, 'Missing wsrv.nl preconnect hint');
-  assert.match(html, /@keyframes tile-shimmer/, 'Missing tile shimmer CSS');
+  assert.match(css, /@keyframes tile-shimmer/, 'Missing tile shimmer CSS');
   assert.match(mainScript, /img:\s*store\.get\('img',\s*'auto'\)/, 'Default img mode should be auto');
   assert.match(mainScript, /thumbs:\s*store\.get\('thumbs',\s*true\)/, 'Default thumbs mode should be true');
   assert.doesNotMatch(mainScript, /set\('img',\s*'direct'\)/, 'Must NOT force legacy img=direct on startup');
@@ -154,6 +176,26 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /function buildVideoModes/, 'Missing buildVideoModes video fallback planner');
   assert.match(mainScript, /#vm-mode/, 'Missing manual video source toggle button');
   assert.match(mainScript, /#lb-spin/, 'Missing Lightbox loading indicator');
+
+  // 9. Toàn diện v3.0: Desktop Sidebar + Split-View, Compact/Masonry/ZIP, Filmstrip/Vertical Feed, Infinite Scroll, Watchlist, HLS/Speed/Download
+  assert.match(css, /@media\s*\(min-width:\s*1024px\)/, 'Missing desktop >=1024px sidebar & split-view media query');
+  assert.match(css, /body\.split-open\s+#rdr/, 'Missing Desktop Split-View Reader CSS');
+  assert.match(css, /\.grid\.compact/, 'Missing Gallery compact mode CSS');
+  assert.match(css, /\.grid\.masonry/, 'Missing Gallery true aspect ratio Masonry CSS');
+  assert.match(css, /\.lb-strip/, 'Missing Lightbox filmstrip CSS');
+  assert.match(css, /\.lb-feed/, 'Missing Lightbox continuous vertical feed CSS');
+  assert.match(css, /\.g-head-wrap\.head-min/, 'Missing auto-hide secondary header CSS');
+  assert.match(css, /\.r-page-sep/, 'Missing Reader infinite scroll page divider CSS');
+  assert.match(mainScript, /import\s+\{\s*buildZipBlob\s*\}\s+from\s+'\/js\/zip\.js'/, 'Missing zip.js module import');
+  assert.match(mainScript, /import\s+\{[^}]*highlightKeywords[^}]*\}\s+from\s+'\/js\/ui-enhance\.js'/, 'Missing ui-enhance.js module import');
+  assert.match(mainScript, /import\s+\{[^}]*attachHlsVideo[^}]*\}\s+from\s+'\/js\/hls-loader\.js'/, 'Missing hls-loader.js module import');
+  assert.match(mainScript, /async function appendNextReaderPage/, 'Missing Reader infinite scroll auto-append');
+  assert.match(mainScript, /async function checkSavedUpdates/, 'Missing Watchlist new-pages checker');
+  assert.match(mainScript, /function renderLbStrip/, 'Missing Lightbox filmstrip renderer');
+  assert.match(mainScript, /function toggleLbFeed/, 'Missing Lightbox continuous vertical feed toggle');
+  assert.match(mainScript, /#vm-speed/, 'Missing Video playback speed toggle');
+  assert.match(mainScript, /#vm-dl/, 'Missing Video download button');
+  assert.match(mainScript, /#g-sel-zip/, 'Missing Gallery bulk ZIP download handler');
 });
 
 test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, Vietnamese whole-word matching, and Google CSE parsers', () => {
@@ -467,4 +509,88 @@ test('multi-domain legacy search & auto-rebase (v2.5.1): searches xamvn.help + o
   assert.equal(sandbox.rebaseMediaUrl('https://i.imgur.com/abc.jpg'), 'https://i.imgur.com/abc.jpg');
 });
 
+test('v3.0 modules: js/zip.js builds valid ZIP Store archive with CRC32 and filename deduplication', async () => {
+  const { pathToFileURL } = require('node:url');
+  const zipMod = await import(pathToFileURL(path.join(ROOT, 'js/zip.js')).href);
 
+  // CRC32 standard test vector ("123456789" -> 0xCBF43926)
+  const enc = new TextEncoder();
+  assert.equal(zipMod.crc32(enc.encode('123456789')), 0xCBF43926);
+
+  // Filename sanitization & deduplication
+  const used = new Set();
+  assert.equal(zipMod.sanitizeZipName('a/b:c*?.jpg', 0, used), 'a_b_c_.jpg');
+  assert.equal(zipMod.sanitizeZipName('photo.png', 1, used), 'photo.png');
+  assert.equal(zipMod.sanitizeZipName('photo.png', 2, used), 'photo_2.png');
+
+  // Build valid ZIP archive containing 2 entries with duplicate names
+  const bytes = zipMod.buildZipBytes([
+    { name: 'anh.jpg', data: enc.encode('hello-image-1') },
+    { name: 'anh.jpg', data: enc.encode('hello-image-22') },
+  ]);
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Local File Header signature PK\x03\x04
+  assert.equal(dv.getUint32(0, true), 0x04034B50);
+  // End of Central Directory signature PK\x05\x06 at tail - 22
+  const eocdOff = bytes.byteLength - 22;
+  assert.equal(dv.getUint32(eocdOff, true), 0x06054B50);
+  assert.equal(dv.getUint16(eocdOff + 8, true), 2, 'EOCD total entries should be 2');
+  assert.equal(dv.getUint16(eocdOff + 10, true), 2);
+  // Verify Central Directory contains both anh.jpg and anh_2.jpg
+  const cdOff = dv.getUint32(eocdOff + 16, true);
+  assert.equal(dv.getUint32(cdOff, true), 0x02014B50);
+  const rawAscii = Buffer.from(bytes).toString('utf8');
+  assert.ok(rawAscii.includes('anh.jpg'));
+  assert.ok(rawAscii.includes('anh_2.jpg'));
+});
+
+test('v3.0 modules: js/ui-enhance.js handles prefix colors, Vietnamese diacritic-insensitive highlighting (XSS-safe), filters & watchlist diff', async () => {
+  const { pathToFileURL } = require('node:url');
+  const ui = await import(pathToFileURL(path.join(ROOT, 'js/ui-enhance.js')).href);
+
+  // Title prefix extraction from web/CSE titles
+  assert.deepEqual(ui.splitTitlePrefix('Có ảnh - Review em gái Hà Nội'), { prefix: 'Có ảnh', title: 'Review em gái Hà Nội' });
+  assert.deepEqual(ui.splitTitlePrefix('Review: Đánh giá quán mới'), { prefix: 'Review', title: 'Đánh giá quán mới' });
+  assert.deepEqual(ui.splitTitlePrefix('Tiêu đề bình thường'), { prefix: '', title: 'Tiêu đề bình thường' });
+
+  // Prefix semantic classification
+  assert.equal(ui.classifyPrefix('Có hình'), 'img');
+  assert.equal(ui.classifyPrefix('Có video'), 'vid');
+  assert.equal(ui.classifyPrefix('Review'), 'rev');
+  assert.equal(ui.classifyPrefix('Thắc mắc'), 'ask');
+  assert.equal(ui.classifyPrefix('Domain cũ'), 'leg');
+  assert.equal(ui.classifyPrefix('Lưu trữ'), 'arc');
+  assert.equal(ui.classifyPrefix('Google Xamvn'), 'cse');
+
+  // Vietnamese highlight preserves original diacritics & escapes HTML safely
+  const hl = ui.highlightKeywords('Review Hải Sapa TV <script>alert(1)</script>', 'hai sapa');
+  assert.ok(hl.includes('<mark class="hl">Hải</mark>'), `Expected highlighted Hải, got: ${hl}`);
+  assert.ok(hl.includes('<mark class="hl">Sapa</mark>'), `Expected highlighted Sapa, got: ${hl}`);
+  assert.ok(!hl.includes('<script>'), 'highlightKeywords MUST escape raw HTML tags');
+  assert.ok(hl.includes('&lt;script&gt;'));
+
+  // Quick search filter chips
+  const items = [
+    { title: 'Có ảnh bộ mới', prefix: 'Có hình', _sameDomain: true, _origHost: 'xamvn.help' },
+    { title: 'Thảo luận kinh tế', prefix: 'Hỏi', _sameDomain: true, _origHost: 'xamvn.team' },
+    { title: 'Clip cũ ngày xưa', prefix: 'Domain cũ', _sameDomain: true, _origHost: 'xamvn.blog' },
+  ];
+  assert.equal(ui.filterSearchResults(items, 'all', 'xamvn.help').length, 3);
+  assert.equal(ui.filterSearchResults(items, 'media', 'xamvn.help').length, 2);
+  assert.equal(ui.filterSearchResults(items, 'current', 'xamvn.help').length, 1);
+  assert.equal(ui.filterSearchResults(items, 'legacy', 'xamvn.help').length, 2);
+
+  // Watchlist diff calculation
+  assert.deepEqual(ui.computeWatchlistDiff(3, 5), { knownPages: 3, latestPages: 5, newPages: 2, nextUnreadPage: 4 });
+  assert.deepEqual(ui.computeWatchlistDiff(4, 4), { knownPages: 4, latestPages: 4, newPages: 0, nextUnreadPage: 4 });
+  assert.deepEqual(ui.computeWatchlistDiff(5, 3), { knownPages: 5, latestPages: 3, newPages: 0, nextUnreadPage: 3 });
+});
+
+test('v3.0 modules: js/hls-loader.js detects HLS (.m3u8) URLs accurately', async () => {
+  const { pathToFileURL } = require('node:url');
+  const hls = await import(pathToFileURL(path.join(ROOT, 'js/hls-loader.js')).href);
+  assert.equal(hls.isHlsUrl('https://cdn.example/video/master.m3u8?token=abc'), true);
+  assert.equal(hls.isHlsUrl('https://cdn.example/video/index.M3U8'), true);
+  assert.equal(hls.isHlsUrl('https://cdn.example/video/clip.mp4'), false);
+  assert.doesNotThrow(() => hls.destroyHlsVideo());
+});
