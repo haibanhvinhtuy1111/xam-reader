@@ -358,6 +358,126 @@ test('api/img prevents cache poisoning on errors & 206, respects ACCESS_KEY, and
   }
 });
 
+test('api/img POST supports same-site cookie auth, strips cookie on cross-site redirect, enforces no-store private, and allows HLS/binary streams', async () => {
+  const origFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (urlObj, opts) => {
+    const u = String(urlObj);
+    calls.push({ url: u, headers: opts.headers, method: opts.method });
+    if (u === 'https://1.1.1.1/attachments/secret.99/') {
+      return makeResponse({
+        status: 200,
+        headers: { 'content-type': 'image/webp' },
+        body: Buffer.from('SECRETWEBP'),
+      });
+    }
+    if (u === 'https://1.1.1.1/redir-cdn') {
+      return makeResponse({ status: 302, headers: { location: 'https://8.8.8.8/media.bin' } });
+    }
+    if (u === 'https://8.8.8.8/media.bin') {
+      return makeResponse({
+        status: 200,
+        headers: { 'content-type': 'binary/octet-stream' },
+        body: Buffer.from('BINMEDIA'),
+      });
+    }
+    if (u === 'https://1.1.1.1/live.m3u8') {
+      return makeResponse({
+        status: 200,
+        headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+        body: '#EXTM3U\n',
+      });
+    }
+    return makeResponse({ status: 200, headers: { 'content-type': 'text/html' }, body: '<html>login</html>' });
+  };
+
+  try {
+    // 1. Same-site POST forwards cookie + custom UA and sets Cache-Control: no-store, private
+    const { req, res } = createMockReqRes({
+      method: 'POST',
+      body: {
+        url: 'https://1.1.1.1/attachments/secret.99/',
+        ref: 'https://1.1.1.1/',
+        cookie: 'xf_user=42%2Ctok; xf_session=abc',
+        ua: 'CustomTestUA/1.0',
+      },
+    });
+    const p = imgHandler(req, res);
+    req.emit('close');
+    await p;
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.getText(), 'SECRETWEBP');
+    assert.equal(res.getHeader('cache-control'), 'no-store, private');
+    assert.equal(calls[0].method, 'GET');
+    assert.equal(calls[0].headers.cookie, 'xf_user=42%2Ctok; xf_session=abc');
+    assert.equal(calls[0].headers['user-agent'], 'CustomTestUA/1.0');
+
+    // 2. Cross-site redirect MUST strip cookie while still allowing binary/octet-stream
+    calls.length = 0;
+    const { req: reqR, res: resR } = createMockReqRes({
+      method: 'POST',
+      body: { url: 'https://1.1.1.1/redir-cdn', cookie: 'xf_user=secret' },
+    });
+    await imgHandler(reqR, resR);
+    assert.equal(resR.statusCode, 200);
+    assert.equal(resR.getText(), 'BINMEDIA');
+    assert.equal(resR.getHeader('cache-control'), 'no-store, private');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].headers.cookie, 'xf_user=secret');
+    assert.equal(calls[1].headers.cookie, undefined, 'Cookie MUST be stripped on cross-site redirect');
+
+    // 3. HLS m3u8 playlist allowed
+    const { req: reqHls, res: resHls } = createMockReqRes({
+      method: 'GET',
+      query: { url: 'https://1.1.1.1/live.m3u8' },
+    });
+    await imgHandler(reqHls, resHls);
+    assert.equal(resHls.statusCode, 200);
+    assert.equal(resHls.getText(), '#EXTM3U\n');
+
+    // 4. POST returning HTML (e.g. login wall) rejected with 415 and no-store
+    const { req: reqLogin, res: resLogin } = createMockReqRes({
+      method: 'POST',
+      body: { url: 'https://1.1.1.1/login-wall', cookie: 'xf_user=expired' },
+    });
+    await imgHandler(reqLogin, resLogin);
+    assert.equal(resLogin.statusCode, 415);
+    assert.equal(resLogin.getHeader('cache-control'), 'no-store');
+
+    // 5. Invalid JSON payload rejected with 400
+    const { req: reqBad, res: resBad } = createMockReqRes({
+      method: 'POST',
+      body: '{not-json',
+    });
+    await imgHandler(reqBad, resBad);
+    assert.equal(resBad.statusCode, 400);
+
+    // 6. POST respects ACCESS_KEY via x-key header
+    process.env.ACCESS_KEY = 'post-secret';
+    try {
+      const { req: reqNoKey, res: resNoKey } = createMockReqRes({
+        method: 'POST',
+        body: { url: 'https://1.1.1.1/attachments/secret.99/' },
+      });
+      await imgHandler(reqNoKey, resNoKey);
+      assert.equal(resNoKey.statusCode, 401);
+
+      const { req: reqKey, res: resKey } = createMockReqRes({
+        method: 'POST',
+        headers: { 'x-key': 'post-secret' },
+        body: { url: 'https://1.1.1.1/attachments/secret.99/', cookie: 'xf_user=1' },
+      });
+      await imgHandler(reqKey, resKey);
+      assert.equal(resKey.statusCode, 200);
+      assert.equal(resKey.getHeader('cache-control'), 'no-store, private');
+    } finally {
+      delete process.env.ACCESS_KEY;
+    }
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+
 // ══════════ 4. TEST api/forum.js (CommonJS, no cheerio) ══════════
 
 test('api/forum parses nested XenForo 2 HTML accurately without cheerio and validates inputs', async () => {

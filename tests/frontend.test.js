@@ -137,6 +137,23 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /function fetchGoogleCseJsonp/, 'Missing client-side Google CSE JSONP fetcher');
   assert.match(mainScript, /async function runBrowserGcseWidget/, 'Missing official browser GCSE widget runtime');
   assert.match(mainScript, /includeWidgets:\s*true/, 'Missing homepage widget parsing in box scan');
+
+  // 8. Tăng tốc tải ảnh & video, đính kèm auth POST /api/img, fast-lane theo host & fallback video (v2.5)
+  assert.match(html, /rel="preconnect"\s+href="https:\/\/wsrv\.nl"/, 'Missing wsrv.nl preconnect hint');
+  assert.match(html, /@keyframes tile-shimmer/, 'Missing tile shimmer CSS');
+  assert.match(mainScript, /img:\s*store\.get\('img',\s*'auto'\)/, 'Default img mode should be auto');
+  assert.match(mainScript, /thumbs:\s*store\.get\('thumbs',\s*true\)/, 'Default thumbs mode should be true');
+  assert.doesNotMatch(mainScript, /set\('img',\s*'direct'\)/, 'Must NOT force legacy img=direct on startup');
+  assert.doesNotMatch(mainScript, /set\('thumbs',\s*false\)/, 'Must NOT force legacy thumbs=false on startup');
+  assert.match(mainScript, /v25_media_migrated/, 'Missing one-time v2.5 media settings migration');
+  assert.match(mainScript, /function isDirectVideoUrl/, 'Missing isDirectVideoUrl helper');
+  assert.match(mainScript, /function decodeXfProxyImageUrl/, 'Missing decodeXfProxyImageUrl helper');
+  assert.match(mainScript, /function buildMediaChain/, 'Missing buildMediaChain helper');
+  assert.match(mainScript, /async function fetchAuthMediaBlob/, 'Missing fetchAuthMediaBlob helper');
+  assert.match(mainScript, /function recordMediaOutcome/, 'Missing recordMediaOutcome host fast-lane');
+  assert.match(mainScript, /function buildVideoModes/, 'Missing buildVideoModes video fallback planner');
+  assert.match(mainScript, /#vm-mode/, 'Missing manual video source toggle button');
+  assert.match(mainScript, /#lb-spin/, 'Missing Lightbox loading indicator');
 });
 
 test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, Vietnamese whole-word matching, and Google CSE parsers', () => {
@@ -238,3 +255,136 @@ test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, Vietnamese w
   assert.equal(sandbox.slugToTitle('319370'), 'Chủ đề #319370');
   assert.equal(sandbox.slugToTitle('hai-sapa-tv.12345'), 'Hai Sapa Tv');
 });
+
+test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachment chain, host fast-lane, and video mode planning', () => {
+  const html = read('index.html');
+  const extractFn = (name) => {
+    const m = html.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
+    assert.ok(m, `Could not extract ${name} from index.html`);
+    return m[0];
+  };
+
+  let mockCookie = 'xf_user=1%2Cabc';
+  const cfg = { domain: 'https://xamvn.help', proxy: '/api/proxy', key: '', img: 'auto', thumbs: true };
+  const hostOf = (u) => String(u).replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
+  const isXamUrl = (u) => {
+    const h = hostOf(u).toLowerCase();
+    return !h || h === hostOf(cfg.domain).toLowerCase() || /(^|\.)(xamvn|xamvl)\./i.test(h);
+  };
+  const isXamAuthMedia = (u) => isXamUrl(u) && /\/(?:attachments|proxy\.php)(?:\/|\?|$)/i.test(String(u || ''));
+
+  const sandbox = {
+    cfg,
+    hostOf,
+    isXamUrl,
+    isXamAuthMedia,
+    imgApi: () => '/api/img',
+    cookieHeader: () => mockCookie,
+    mediaHostStats: new Map(),
+    imgTried: new WeakMap(),
+    imgLoadTokenSeq: 0,
+    fetchAuthMediaBlob: async () => '',
+    encodeURIComponent,
+    decodeURIComponent,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    [
+      'isDirectVideoUrl',
+      'decodeXfProxyImageUrl',
+      'isPlaceholderImgUrl',
+      'pickFirstSrcsetUrl',
+      'srcFor',
+      'recordMediaOutcome',
+      'buildMediaChain',
+      'applyMediaStep',
+      'buildVideoModes',
+    ].map(extractFn).join('\n'),
+    sandbox,
+  );
+
+  // 1. Direct video URL detection (including XenForo attachments & /data/video/)
+  assert.equal(sandbox.isDirectVideoUrl('https://cdn.example/clip.mp4?token=1'), true);
+  assert.equal(sandbox.isDirectVideoUrl('https://xamvn.help/attachments/quay-len-mp4.88123/'), true);
+  assert.equal(sandbox.isDirectVideoUrl('https://xamvn.help/data/video/12/12345.mp4'), true);
+  assert.equal(sandbox.isDirectVideoUrl('https://cdn.example/stream/index.m3u8'), true);
+  assert.equal(sandbox.isDirectVideoUrl('https://www.youtube.com/embed/dQw4w9WgXcQ'), false);
+
+  // 2. XenForo proxy.php decoding
+  assert.equal(
+    sandbox.decodeXfProxyImageUrl('https://xamvn.help/proxy.php?image=https%3A%2F%2Fi.imgur.com%2Fabc.jpg&hash=deadbeef'),
+    'https://i.imgur.com/abc.jpg',
+  );
+  assert.equal(sandbox.decodeXfProxyImageUrl('https://xamvn.help/proxy.php?image=javascript%3Aalert(1)'), '');
+
+  // 3. Spacer / placeholder filtering & srcset picker
+  assert.equal(sandbox.isPlaceholderImgUrl('https://xamvn.help/styles/clear.png'), true);
+  assert.equal(sandbox.isPlaceholderImgUrl('https://cdn.example/blank.gif'), true);
+  assert.equal(sandbox.isPlaceholderImgUrl('https://cdn.example/photo.jpg'), false);
+  assert.equal(sandbox.pickFirstSrcsetUrl('https://cdn.example/a-400.jpg 400w, https://cdn.example/a-800.jpg 800w'), 'https://cdn.example/a-400.jpg');
+
+  // 4. Auth-gated XenForo attachment: grid uses public /data/attachments/ thumb first, then auth POST, NEVER wsrv.nl!
+  const attItem = {
+    url: 'https://xamvn.help/attachments/secret-jpg.555/',
+    thumb: 'https://xamvn.help/data/attachments/0/555-abc.jpg',
+  };
+  const gridAttChain = [...sandbox.buildMediaChain(attItem, true)];
+  assert.equal(gridAttChain[0].kind, 'thumbDirect');
+  assert.equal(gridAttChain[0].rawUrl, attItem.thumb);
+  assert.equal(gridAttChain[1].kind, 'thumbOwn');
+  assert.equal(gridAttChain[2].kind, 'auth');
+  assert.equal(gridAttChain[2].useAuth, true);
+  assert.ok(gridAttChain.every((s) => s.kind !== 'wsrv' && s.kind !== 'wsrvT'), 'Auth attachments MUST skip wsrv.nl');
+
+  // Fullscreen on auth attachment starts directly with auth POST
+  const fullAttChain = [...sandbox.buildMediaChain(attItem, false)];
+  assert.equal(fullAttChain[0].kind, 'auth');
+  assert.equal(fullAttChain[0].useAuth, true);
+  assert.equal(fullAttChain[1].kind, 'own');
+
+  // 5. External images in auto mode: grid compresses via wsrvT, GIF skips wsrvT, direct mode STILL has fallbacks
+  const extChain = [...sandbox.buildMediaChain({ url: 'https://i.ibb.co/pic.jpg', altUrl: 'https://xamvn.help/proxy.php?image=x' }, true)];
+  assert.deepEqual(extChain.slice(0, 4).map((s) => s.kind), ['wsrvT', 'direct', 'wsrv', 'own']);
+  assert.ok(extChain.some((s) => s.rawUrl === 'https://xamvn.help/proxy.php?image=x'), 'Should keep altUrl fallback');
+
+  const gifChain = [...sandbox.buildMediaChain({ url: 'https://i.imgur.com/anim.gif' }, true)];
+  assert.ok(!gifChain.some((s) => s.kind === 'wsrvT'), 'Animated GIF must skip WebP thumbnail compression');
+
+  cfg.img = 'direct';
+  const directChain = [...sandbox.buildMediaChain({ url: 'https://i.ibb.co/pic2.jpg' }, true)];
+  assert.deepEqual(directChain.map((s) => s.kind), ['direct', 'wsrvT', 'own']);
+  cfg.img = 'auto';
+
+  // 6. Per-host fast-lane promotes working source to slot 0 after failures on that host
+  sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'wsrvT', false);
+  sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'direct', false);
+  sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'own', true);
+  const fastChain = [...sandbox.buildMediaChain({ url: 'https://slow.host/2.jpg' }, true)];
+  assert.equal(fastChain[0].kind, 'own', 'Fast-lane should promote working source for same host');
+
+  // 7. Regression guard: mid-retry host reordering MUST NOT skip 'own' fallback!
+  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrvT', false);
+  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrvT', false);
+  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrv', false);
+  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrv', false);
+  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'direct', false);
+  sandbox.recordMediaOutcome('https://mixed.host/poster.jpg', 'direct', true); // sets prefer='direct'
+  const fakeImg = { dataset: { a: '0', mkind: 'direct', mraw: 'https://mixed.host/blocked.jpg' }, src: '' };
+  const triedKinds = ['direct'];
+  sandbox.recordMediaOutcome('https://mixed.host/blocked.jpg', 'direct', false); // clears prefer, re-sorts 'own' to index 0!
+  let exhausted = false;
+  while (sandbox.applyMediaStep(fakeImg, { url: 'https://mixed.host/blocked.jpg' }, 1, true, () => { exhausted = true; })) {
+    triedKinds.push(fakeImg.dataset.mkind);
+  }
+  assert.equal(exhausted, true);
+  assert.ok(triedKinds.includes('own'), `Expected fallback to try 'own' despite host re-sort, got: ${triedKinds.join(',')}`);
+  assert.equal(new Set(triedKinds).size, triedKinds.length, 'Must not repeat already-tried sources');
+
+  // 8. Video mode planning
+  assert.deepEqual([...sandbox.buildVideoModes('https://cdn.example/v.mp4')], ['direct', 'proxy']);
+  assert.deepEqual([...sandbox.buildVideoModes('https://slow.host/v.mp4')], ['proxy', 'direct']);
+  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['auth', 'proxy', 'direct']);
+  mockCookie = '';
+  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['proxy', 'direct']);
+});
+

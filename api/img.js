@@ -5,25 +5,46 @@ const {
   assertPublic,
   authorized,
   safeReferer,
+  sanitizeHeaderValue,
+  sameSiteHost,
   createAbortGuard,
 } = require('./_lib');
 
 const MAX_HOPS = 5;
 const SAFE_RANGE_RE = /^bytes=\d*-\d*(,\s*\d*-\d*)*$/i;
-const SAFE_MEDIA_CT_RE = /^(image|video|audio)\//i;
+const SAFE_MEDIA_CT_RE = /^(image|video|audio)\/|^(?:application|binary)\/octet-stream|^application\/(?:vnd\.apple\.mpegurl|x-mpegurl)/i;
 
 /**
  * GET / HEAD /api/img?url=...&ref=https://domain/&k=KEY
+ * POST /api/img  { url, ref?, cookie?, ua? } (dành cho đính kèm yêu cầu cookie phiên, không lộ cookie trên URL/cache)
  * Tải ảnh/video/audio kèm Referer hợp lệ của diễn đàn, hỗ trợ Range, bảo vệ SSRF & Cache an toàn.
  */
 module.exports = async (req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
+  if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(405).end('Chỉ hỗ trợ GET/HEAD');
+    return res.status(405).end('Chỉ hỗ trợ GET/HEAD/POST');
   }
 
-  const { url, ref, k } = req.query || {};
-  const providedKey = k || (req.headers && req.headers['x-key']);
+  let bodyObj = {};
+  if (req.method === 'POST') {
+    try {
+      bodyObj = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    } catch {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(400).end('Dữ liệu JSON không hợp lệ');
+    }
+    if (!bodyObj || typeof bodyObj !== 'object' || Array.isArray(bodyObj)) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(400).end('Payload không hợp lệ');
+    }
+  }
+
+  const q = req.query || {};
+  const url = req.method === 'POST' ? bodyObj.url : q.url;
+  const ref = req.method === 'POST' ? bodyObj.ref : q.ref;
+  const rawCookie = req.method === 'POST' ? sanitizeHeaderValue(bodyObj.cookie || '', 4096) : '';
+  const ua = (req.method === 'POST' && bodyObj.ua ? sanitizeHeaderValue(bodyObj.ua, 512) : '') || UA;
+  const providedKey = q.k || (req.headers && req.headers['x-key']);
   if (!authorized(providedKey)) {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(401).end('Sai khóa truy cập');
@@ -36,14 +57,24 @@ module.exports = async (req, res) => {
     let cur = String(url || '').trim();
     if (!cur) throw new HttpError(400, 'Thiếu tham số url');
 
+    let initialHost = '';
     let r = null;
     for (let hop = 0; hop < MAX_HOPS; hop++) {
       const u = await assertPublic(cur);
+      if (hop === 0) initialHost = u.hostname;
+      const isSameSite = sameSiteHost(initialHost, u.hostname);
       const headers = {
-        'user-agent': UA,
+        'user-agent': ua,
         'accept': 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8',
         'referer': safeReferer(ref, u.origin + '/'),
+        'sec-fetch-mode': 'no-cors',
+        'sec-fetch-site': isSameSite ? 'same-origin' : 'cross-site',
       };
+
+      // Chỉ gửi cookie trên POST và trong phạm vi same-site để không rò rỉ khi redirect sang miền ngoài
+      if (rawCookie && isSameSite) {
+        headers.cookie = rawCookie;
+      }
 
       // Chỉ chuyển tiếp header Range đúng chuẩn để Safari/iOS tua video mượt mà
       const reqRange = req.headers && req.headers.range;
@@ -79,7 +110,7 @@ module.exports = async (req, res) => {
     }
 
     const ct = r.headers.get('content-type') || '';
-    if (!SAFE_MEDIA_CT_RE.test(ct) && !/application\/octet-stream/i.test(ct)) {
+    if (!SAFE_MEDIA_CT_RE.test(ct)) {
       try { await r.body?.cancel(); } catch {}
       res.setHeader('Cache-Control', 'no-store');
       return res.status(415).end('Định dạng không được hỗ trợ');
@@ -93,9 +124,11 @@ module.exports = async (req, res) => {
       if (v) res.setHeader(h, v);
     }
 
-    // Thiết lập Cache-Control chuẩn theo mã trạng thái và trạng thái ACCESS_KEY
+    // Thiết lập Cache-Control chuẩn theo mã trạng thái, phương thức và trạng thái ACCESS_KEY
     res.setHeader('Vary', 'Range');
-    if (r.status === 206) {
+    if (req.method === 'POST' || rawCookie) {
+      res.setHeader('Cache-Control', 'no-store, private');
+    } else if (r.status === 206) {
       // Partial Content (Range) không được cache công khai immutable trên CDN
       res.setHeader('Cache-Control', 'private, max-age=3600');
     } else if (r.status === 200) {
