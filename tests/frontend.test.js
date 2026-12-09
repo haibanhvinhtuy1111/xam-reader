@@ -34,20 +34,34 @@ test('vercel.json and manifest.webmanifest are valid JSON with required headers'
   assert.ok(Array.isArray(domJson.fallbacks) && domJson.fallbacks.length >= 5, 'domain.json must include fallback mirrors');
 });
 
-test('.vercelignore excludes React Native, tests, and CI files', () => {
+test('.vercelignore excludes React Native, iOS native app, tests, and CI files', () => {
   const lines = read('.vercelignore').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  for (const expected of ['App.tsx', 'src', 'components', 'tests', '.github']) {
+  for (const expected of ['App.tsx', 'src', 'components', 'ios-app', 'tests', '.github']) {
     assert.ok(lines.includes(expected), `.vercelignore missing "${expected}"`);
   }
 });
 
-test('CI workflows: build-ipa.yml and test.yml are valid and target Node 22', () => {
+test('CI workflows and iOS native IPA wrapper (ios-app) are valid', () => {
   const ipa = read('.github/workflows/build-ipa.yml');
-  assert.match(ipa, /runs-on:\s*macos-14/);
+  assert.match(ipa, /runs-on:\s*macos-15/);
   assert.doesNotMatch(ipa, /macos-13/);
-  assert.match(ipa, /node-version:\s*22/);
-  assert.doesNotMatch(ipa, /-scheme\s+\*/);
+  assert.match(ipa, /xcodegen generate/);
+  assert.match(ipa, /CODE_SIGNING_ALLOWED=NO/);
   assert.match(ipa, /APP_PATH=/);
+  assert.match(ipa, /XamReader\.ipa/);
+
+  // Verify native Swift iOS wrapper files and default Vercel URL
+  const infoPlist = read('ios-app/Info.plist');
+  assert.match(infoPlist, /https:\/\/xam-reader\.vercel\.app\//);
+  assert.match(infoPlist, /NSPhotoLibraryAddUsageDescription/);
+  const projectYml = read('ios-app/project.yml');
+  assert.match(projectYml, /GENERATE_INFOPLIST_FILE:\s*NO/);
+  assert.match(projectYml, /PRODUCT_NAME:\s*XamReader/);
+  const wvc = read('ios-app/Sources/WebViewController.swift');
+  assert.match(wvc, /xrDownload/);
+  assert.match(wvc, /xrTheme/);
+  assert.match(wvc, /allowsPictureInPictureMediaPlayback\s*=\s*true/);
+  assert.ok(fs.existsSync(path.join(ROOT, 'ios-app/Assets.xcassets/AppIcon.appiconset/AppIcon.png')), 'Missing 1024x1024 iOS AppIcon.png');
 
   const ci = read('.github/workflows/test.yml');
   assert.match(ci, /node-version:\s*22/);
