@@ -8,21 +8,24 @@ try {
 
 const HARDCODED_FALLBACKS = [
   'https://xamvn.help',
-  'https://xamvn.com',
   'https://xamvn.team',
   'https://xamvn.blog',
   'https://xamvn.work',
+  'https://xamvn.link',
   'https://xamvn.vc',
   'https://xamvn.id',
   'https://xamvn.xyz',
   'https://xamvn.gay',
   'https://xamvn.me',
+  'https://xamvn.skin',
   'https://xamvn.sh',
   'https://xamvn.io',
   'https://xamvn.day',
+  'https://xamvn.net',
+  'https://xamvn.com',
 ];
 
-const MAX_CANDIDATES = 16;
+const MAX_CANDIDATES = 20;
 const MAX_PROBE_BYTES = 220_000;
 const PROBE_TIMEOUT_MS = 4800;
 

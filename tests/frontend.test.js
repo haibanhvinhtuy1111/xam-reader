@@ -388,3 +388,83 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
   assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['proxy', 'direct']);
 });
 
+test('multi-domain legacy search & auto-rebase (v2.5.1): searches xamvn.help + old domains and rebases links & media to live domain', () => {
+  const html = read('index.html');
+  const extractFn = (name) => {
+    const m = html.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
+    assert.ok(m, `Could not extract ${name} from index.html`);
+    return m[0];
+  };
+
+  assert.match(html, /const LEGACY_THREAD_DOMAINS =/, 'Missing LEGACY_THREAD_DOMAINS list');
+  assert.match(html, /function buildMultiDomainSearchPlan/, 'Missing buildMultiDomainSearchPlan');
+  assert.match(html, /function cleanSearchSnippet/, 'Missing cleanSearchSnippet');
+  assert.match(html, /function rebaseMediaUrl/, 'Missing rebaseMediaUrl');
+
+  const cfg = { domain: 'https://xamvn.help', threadRoute: '/threads/' };
+  const hostOf = (u) => String(u).replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
+  const originOf = (u) => (String(u).match(/^https?:\/\/[^/]+/i) || [''])[0];
+  const isXamUrl = (u) => {
+    const h = hostOf(u).toLowerCase();
+    return !h || h === hostOf(cfg.domain).toLowerCase() || /(^|\.)(xamvn|xamvl)\./i.test(h);
+  };
+  const legacyMatch = html.match(/const LEGACY_THREAD_DOMAINS = \[[\s\S]*?\];/);
+  assert.ok(legacyMatch, 'Could not extract LEGACY_THREAD_DOMAINS');
+
+  const sandbox = {
+    cfg,
+    hostOf,
+    originOf,
+    isXamUrl,
+    encodeURIComponent,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    legacyMatch[0] + '\n' + [
+      'rebase',
+      'rebaseMediaUrl',
+      'cleanSearchSnippet',
+      'buildMultiDomainSearchPlan',
+    ].map(extractFn).join('\n'),
+    sandbox,
+  );
+
+  // 1. Multi-domain search plan covers current domain + top legacy indexes (xamvn.team, xamvn.blog, xamvn.work) in Wave 1 and deeper legacy domains in Wave 2
+  const plan = sandbox.buildMultiDomainSearchPlan('phuong linh', 'xamvn.help', ['https://xamvn.custom'], false);
+  const w1Urls = [...plan.wave1].map((e) => decodeURIComponent(e.url));
+  const w2Urls = [...plan.wave2].map((e) => decodeURIComponent(e.url));
+  assert.ok(w1Urls.some((u) => u.includes('site:xamvn.help phuong linh') && u.includes('bing.com')), 'Wave 1 must search current domain on Bing');
+  assert.ok(w1Urls.some((u) => u.includes('site:xamvn.team phuong linh') && u.includes('bing.com')), 'Wave 1 must search xamvn.team on Bing');
+  assert.ok(w1Urls.some((u) => u.includes('site:xamvn.team phuong linh') && u.includes('brave.com')), 'Wave 1 must search xamvn.team on Brave');
+  assert.ok(w1Urls.some((u) => u.includes('site:xamvn.blog phuong linh')), 'Wave 1 must search xamvn.blog');
+  assert.ok(w1Urls.some((u) => u.includes('site:xamvn.work phuong linh')), 'Wave 1 must search xamvn.work');
+  assert.ok(w1Urls.some((u) => u.includes('"Cộng Đồng Xe Ôm" phuong linh')), 'Wave 1 must include brand query for arbitrary legacy TLDs');
+  assert.ok(w2Urls.some((u) => u.includes('site:xamvn.vc phuong linh')), 'Wave 2 must sweep xamvn.vc');
+  assert.ok(w2Urls.some((u) => u.includes('site:xamvn.skin phuong linh')), 'Wave 2 must sweep xamvn.skin');
+  assert.ok(w2Urls.some((u) => u.includes('site:xamvn.custom phuong linh')), 'Wave 2 must include custom fallback mirrors');
+
+  // 2. Clean Google Search boilerplate snippets from indexed Xamvn pages
+  assert.equal(
+    sandbox.cleanSearchSnippet('Google search. Google will find everything related to given search query on forum: threads, users, profile posts and so on... Review chuẩn bài này!'),
+    'Review chuẩn bài này!',
+  );
+  assert.equal(
+    sandbox.cleanSearchSnippet('Google search. Google will find everything related to given search query on forum: threads, users, profile posts and so on...'),
+    '',
+  );
+
+  // 3. Rebase automatically routes ALL legacy domain threads & index.php? URLs to current live domain (xamvn.help)
+  assert.equal(sandbox.rebase('https://xamvn.team/threads/210066/latest'), 'https://xamvn.help/threads/210066/latest');
+  assert.equal(sandbox.rebase('https://xamvn.blog/threads/177799/'), 'https://xamvn.help/threads/177799/');
+  assert.equal(sandbox.rebase('https://www.xamvn.work/index.php?threads/58277/'), 'https://xamvn.help/threads/58277/');
+  assert.equal(sandbox.rebase('https://xamvn.skin/posts/998877/'), 'https://xamvn.help/posts/998877/');
+  assert.equal(sandbox.rebase('https://xamvn.com/r/bai-cu.999999/'), 'https://xamvn.com/r/bai-cu.999999/');
+
+  // 4. Rebase legacy internal media URLs to current live domain so auth cookies stay same-site
+  assert.equal(sandbox.rebaseMediaUrl('https://xamvn.team/attachments/anh-dep.12345/'), 'https://xamvn.help/attachments/anh-dep.12345/');
+  assert.equal(sandbox.rebaseMediaUrl('https://xamvn.blog/data/attachments/0/12345.jpg'), 'https://xamvn.help/data/attachments/0/12345.jpg');
+  assert.equal(sandbox.rebaseMediaUrl('https://xamvn.work/data/video/5/555.mp4'), 'https://xamvn.help/data/video/5/555.mp4');
+  assert.equal(sandbox.rebaseMediaUrl('https://i.imgur.com/abc.jpg'), 'https://i.imgur.com/abc.jpg');
+});
+
+
