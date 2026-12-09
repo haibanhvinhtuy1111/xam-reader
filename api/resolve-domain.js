@@ -1,7 +1,7 @@
 // api/resolve-domain.js - Quét song song & tự động phát hiện tên miền Xamvn đang hoạt động (xác thực XenForo 2)
 const { UA, assertPublic, authorized, createAbortGuard } = require('./_lib');
 
-let staticDomainCfg = { domain: 'https://xamvn.com', fallbacks: [] };
+let staticDomainCfg = { domain: 'https://xamvn.help', fallbacks: [] };
 try {
   staticDomainCfg = require('../domain.json');
 } catch {}

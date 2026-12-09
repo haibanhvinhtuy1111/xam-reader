@@ -1,7 +1,7 @@
 // api/forum.js - CommonJS Serverless function lấy danh sách chủ đề theo Box (không phụ thuộc cheerio)
 const { UA, HttpError, assertPublic, authorized, createAbortGuard } = require('./_lib');
 
-let staticDomainCfg = { domain: 'https://xamvn.com', fallbacks: [] };
+let staticDomainCfg = { domain: 'https://xamvn.help', fallbacks: [] };
 try {
   staticDomainCfg = require('../domain.json');
 } catch {}

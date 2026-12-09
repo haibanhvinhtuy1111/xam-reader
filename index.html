@@ -1042,7 +1042,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
-  <p class="ver-foot">Xam Reader v2.3 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
+  <p class="ver-foot">Xam Reader v2.3.1 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
 </section>
 </main>
 
@@ -1288,7 +1288,7 @@ const offlineDB = (() => {
   };
 })();
 
-const DEFAULT_DOMAIN = 'https://xamvn.com';
+const DEFAULT_DOMAIN = 'https://xamvn.help';
 const BUILTIN_MIRRORS = [
   'https://xamvn.com',
   'https://xamvn.work',
@@ -2211,7 +2211,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)*\s*›\s*\d+/i, '');
     t = t.replace(/^https?:\/\/[^\s›]+(?:\s*›\s*[^\s›]+)+/i, '');
     t = t.replace(/^[a-z0-9.-]+\.[a-z]{2,}\s*›\s*threads\s*›\s*\d+/i, '');
-    t = t.replace(/\s*[|-]\s*(?:Page\s*\d+\s*[|-]\s*)?(?:Xamvn|Diễn đàn Xàm).*$/i, '');
+    t = t.replace(/\s*[|-]\s*(?:Page\s*\d+\s*[|-]\s*)?(?:Xamvn|Diễn đàn Xàm|©\s*XAMVN|Cộng Đồng Xe Ôm).*$/i, '');
     return t.trim();
   };
 
@@ -2618,7 +2618,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
         dom: 'xamvn.com', route: 'r',
         url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
       },
-      ...['xamvn.com', 'xamvn.vc', 'xamvn.work'].map((dom) => ({
+      ...['xamvn.help', 'xamvn.team', 'xamvn.blog', 'xamvn.com', 'xamvn.vc', 'xamvn.work'].map((dom) => ({
         dom, route: 'threads',
         url: `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
       })),
@@ -2649,10 +2649,19 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
   // LUỒNG 6: Quét dự phòng các box đang có của domain hiện tại (lọc CHẶT theo nguyên từ để không lọt bài rác)
   if (out.length < 6 && !isAborted()) {
     try {
-      const boxPaths = (F.list || []).slice(0, 3).map((b) => b.path).filter(Boolean);
+      let boxPaths = (F.list || []).slice(0, 8).map((b) => b.path).filter(Boolean);
+      try {
+        const home = await fx(`${cfg.domain}/`, { timeoutMs: 7000, signal });
+        const found = [...String(home.html).matchAll(/href="((?:https?:\/\/[^"\/]+)?\/(?:forums|box)\/[^"#?]+?\/?)"/gi)]
+          .map((m) => m[1].replace(/^https?:\/\/[^/]+/i, ''));
+        if (found.length) boxPaths = [...new Set([...found, ...boxPaths])].slice(0, 10);
+      } catch {}
+      const pg = (p, n) => (n === 1 ? p : `${p.replace(/\/$/, '')}/page-${n}`);
       const scanUrls = [...new Set([
         `${cfg.domain}/whats-new/posts/`,
-        ...boxPaths.map((p) => `${cfg.domain}${p}`),
+        `${cfg.domain}/whats-new/`,
+        `${cfg.domain}/`,
+        ...boxPaths.flatMap((p) => [1, 2, 3].map((n) => `${cfg.domain}${pg(p, n)}`)),
       ])];
       const pages = await Promise.allSettled(scanUrls.map((u) => fx(u, { timeoutMs: 7000, signal })));
       for (const p of pages) {
