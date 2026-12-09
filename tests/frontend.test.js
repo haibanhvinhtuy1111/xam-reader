@@ -32,13 +32,17 @@ test('.vercelignore excludes React Native, tests, and CI files', () => {
   }
 });
 
-test('.github/workflows/build-ipa.yml uses macos-14, Node 22, and valid scheme resolution', () => {
-  const yml = read('.github/workflows/build-ipa.yml');
-  assert.match(yml, /runs-on:\s*macos-14/);
-  assert.doesNotMatch(yml, /macos-13/);
-  assert.match(yml, /node-version:\s*22/);
-  assert.doesNotMatch(yml, /-scheme\s+\*/);
-  assert.match(yml, /APP_PATH=/);
+test('CI workflows: build-ipa.yml and test.yml are valid and target Node 22', () => {
+  const ipa = read('.github/workflows/build-ipa.yml');
+  assert.match(ipa, /runs-on:\s*macos-14/);
+  assert.doesNotMatch(ipa, /macos-13/);
+  assert.match(ipa, /node-version:\s*22/);
+  assert.doesNotMatch(ipa, /-scheme\s+\*/);
+  assert.match(ipa, /APP_PATH=/);
+
+  const ci = read('.github/workflows/test.yml');
+  assert.match(ci, /node-version:\s*22/);
+  assert.match(ci, /npm test/);
 });
 
 test('sw.js parses cleanly and has no Date.now() cache leak', () => {
@@ -47,7 +51,7 @@ test('sw.js parses cleanly and has no Date.now() cache leak', () => {
   assert.doesNotThrow(() => new vm.Script(sw, { filename: 'sw.js' }));
 });
 
-test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, and v2.1 features exist', () => {
+test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, and all v2.1+ features exist', () => {
   const html = read('index.html');
 
   // 1. Kiểm tra cú pháp toàn bộ thẻ <script> trong index.html
@@ -62,7 +66,6 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   // 2. Kiểm tra toàn bộ ID tĩnh được truy vấn bởi $('#...') tồn tại trong HTML
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const queriedIds = [...mainScript.matchAll(/\$\('#([a-zA-Z0-9_-]+)'\)/g)].map((m) => m[1]);
-  // Loại trừ các ID được tạo động trong template string (st-retry, st-open)
   const dynamicIds = new Set(['st-retry', 'st-open']);
   for (const id of new Set(queriedIds)) {
     if (dynamicIds.has(id)) continue;
@@ -80,10 +83,11 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
     assert.ok(definedIcons.has(name), `HTML uses undefined icon data-ic="${name}"`);
   }
 
-  // 4. Kiểm tra các nâng cấp & bản vá v2.1 hiện diện đầy đủ
+  // 4. Kiểm tra đầy đủ tính năng v2.1 + bộ nâng cấp tìm kiếm & hiệu năng mới
   assert.match(html, /html\[data-theme="dark"\]/, 'Missing Dark theme');
   assert.match(html, /html\[data-theme="sepia"\]/, 'Missing Sepia theme');
   assert.match(html, /--post-fs:/, 'Missing adjustable font size CSS var');
+  assert.match(html, /content-visibility:\s*auto/, 'Missing content-visibility: auto performance CSS');
   assert.match(mainScript, /raiseOv\(/, 'Missing dynamic overlay z-index fix');
   assert.match(mainScript, /isPostOrGotoUrl/, 'Missing /posts redirect handler');
   assert.match(mainScript, /Promise\.allSettled\(\s*archiveDomains\.map/, 'Missing parallel Wayback recovery');
@@ -92,7 +96,58 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /setupCollapsibleBlockquotes/, 'Missing collapsible blockquote feature');
   assert.match(mainScript, /r-author-sel/, 'Missing author filter');
   assert.match(mainScript, /#g-stop/, 'Missing gallery stop scan button');
+  assert.match(mainScript, /#g-op-only/, 'Missing Gallery OP-only filter');
+  assert.match(mainScript, /#lb-jump-post/, 'Missing Lightbox jump-to-post feature');
+  assert.match(mainScript, /const offlineDB =/, 'Missing IndexedDB offline thread cache');
+  assert.match(mainScript, /flushGalleryBatch/, 'Missing chunked rAF gallery rendering');
+  assert.match(mainScript, /p\.set\('grouped', '1'\)/, 'Missing XenForo grouped=1 search fix');
   assert.match(mainScript, /addEventListener\('wheel'/, 'Missing mouse wheel zoom');
   assert.match(mainScript, /buildBackupPayload/, 'Missing JSON backup export');
   assert.match(mainScript, /importBackupPayload/, 'Missing JSON backup import');
+});
+
+test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietnamese whole-word matching', () => {
+  const html = read('index.html');
+  const extractFn = (name) => {
+    const m = html.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
+    assert.ok(m, `Could not extract ${name} from index.html`);
+    return m[0];
+  };
+
+  const sandbox = { atob: global.atob };
+  vm.createContext(sandbox);
+  vm.runInContext(
+    `${extractFn('decodeSearchRedirectUrl')}\n${extractFn('normalizeViSearch')}\n${extractFn('hasWholeWord')}`,
+    sandbox,
+  );
+
+  // Bing base64url WITHOUT '=' padding (len % 4 !== 0) — previously threw in atob()!
+  const targetUrl = 'https://xamvn.work/threads/hai-sapa-tv.123456/';
+  const unpadded = Buffer.from(targetUrl).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  assert.notEqual(unpadded.length % 4, 0, 'Test URL should have unpadded base64url length');
+  assert.equal(
+    sandbox.decodeSearchRedirectUrl(`https://www.bing.com/ck/a?!&&p=123&u=a1${unpadded}&ntb=1`),
+    targetUrl,
+  );
+
+  // Yahoo /RU=.../RE= redirect
+  assert.equal(
+    sandbox.decodeSearchRedirectUrl(`https://r.search.yahoo.com/_ylt=1/RU=${encodeURIComponent(targetUrl)}/RE=1700000000/RO=10`),
+    targetUrl,
+  );
+
+  // DuckDuckGo uddg= redirect
+  assert.equal(
+    sandbox.decodeSearchRedirectUrl(`https://duckduckgo.com/l/?uddg=${encodeURIComponent(targetUrl)}`),
+    targetUrl,
+  );
+
+  // Whole-word Vietnamese matching: "hai" MUST NOT match inside "phải" or "khai"
+  const falsePositiveTitle = sandbox.normalizeViSearch('2k8 tuổi ăn tuổi lớn phải khai báo');
+  assert.equal(sandbox.hasWholeWord(falsePositiveTitle, 'hai'), false);
+
+  const realTitle = sandbox.normalizeViSearch('Review Hải Sapa TV mới nhất');
+  assert.equal(sandbox.hasWholeWord(realTitle, 'hai'), true);
+  assert.equal(sandbox.hasWholeWord(realTitle, 'sapa'), true);
+  assert.equal(sandbox.hasWholeWord(realTitle, 'hai sapa'), true);
 });

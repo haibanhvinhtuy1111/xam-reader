@@ -420,11 +420,12 @@ label.f input, label.f textarea, label.f select { margin-top: 6px; font-weight: 
 .skel-line:last-child { margin-bottom: 0; }
 @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-/* Reader Posts */
+/* Reader Posts — dùng content-visibility: auto để chống lag trên thớt dài */
 .post-card {
   background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
   padding: 16px; box-shadow: var(--shadow); margin-bottom: 12px;
   min-width: 0; max-width: 100%; overflow-x: hidden;
+  content-visibility: auto; contain-intrinsic-size: auto 220px;
   transition: box-shadow .3s ease, border-color .3s ease;
 }
 .post-card.is-op { border-left: 4px solid var(--brand-accent); }
@@ -637,13 +638,33 @@ blockquote.bq-collapsed .bq-toggle {
   position: relative;
 }
 
-/* Gallery Grid & Tiles */
+/* Gallery Grid & Tiles — content-visibility: auto giúp lướt mượt thớt 500+ ảnh trên Safari iPhone */
+.g-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.op-pill {
+  height: 36px; padding: 0 13px; border-radius: 999px;
+  background: var(--chip); color: var(--muted); font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; flex: none;
+  border: 1px solid transparent; transition: all .15s ease;
+}
+.op-pill.on { background: var(--brand); color: var(--brand-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .14); }
+.offline-bar {
+  width: 100%; display: flex; align-items: center; gap: 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 12px 15px; margin-bottom: 14px; box-shadow: var(--shadow);
+  text-align: left; transition: transform .12s ease, border-color .15s ease;
+}
+.offline-bar:active { transform: scale(.988); }
+.offline-bar.active-cat { border-color: var(--brand-accent); box-shadow: 0 0 0 2px var(--soft); }
+.badge.off { background: var(--ok-bg); color: var(--ok-ink); }
+
 .grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 12px; }
 .tile {
   background: var(--tile-bg); border: 1px solid var(--tile-border);
   border-radius: 14px; padding: 7px 8px 8px;
   display: flex; flex-direction: column; gap: 7px;
   cursor: pointer; text-align: left; position: relative;
+  content-visibility: auto; contain-intrinsic-size: auto 185px;
+  contain: layout style paint;
   transition: transform .12s ease, background-color .15s ease, box-shadow .15s ease;
 }
 .tile:active { transform: scale(.98); }
@@ -699,13 +720,19 @@ blockquote.bq-collapsed .bq-toggle {
 .lb-top > * { pointer-events: auto; }
 .lb-bot {
   position: absolute; bottom: 0; left: 0; right: 0;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   padding: 12px 14px calc(var(--sab) + 12px); z-index: 2; pointer-events: none;
-  background: linear-gradient(to top, rgba(0, 0, 0, .65), transparent);
+  background: linear-gradient(to top, rgba(0, 0, 0, .72), transparent);
   transition: opacity .2s ease;
 }
 .lb-bot > * { pointer-events: auto; }
-.lb-cap { color: rgba(255, 255, 255, .92); font-size: 13px; min-width: 0; }
+.lb-cap { color: rgba(255, 255, 255, .92); font-size: 13px; min-width: 0; flex: 1; }
+.lb-jump-btn {
+  background: rgba(30, 130, 90, .92); color: #fff; padding: 6px 12px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(8px); flex: none;
+}
+.lb-jump-btn:active { transform: scale(.95); }
 .lb-zoom-bar { display: flex; align-items: center; gap: 4px; flex: none; }
 .ov.dark.hud-off .lb-top, .ov.dark.hud-off .lb-bot, .ov.dark.hud-off .nav { opacity: 0; pointer-events: none; }
 .pill {
@@ -830,6 +857,11 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="card" data-c="kw"><div class="ibox"><i data-ic="file-text" data-s="22"></i></div><div><b>Tìm bài viết</b><p class="muted sm">Theo từ khóa</p></div></button>
     <button class="card" data-c="au"><div class="ibox"><i data-ic="user" data-s="22"></i></div><div><b>Tìm người đăng</b><p class="muted sm">Theo tên tác giả</p></div></button>
   </div>
+  <button class="offline-bar" id="cat-offline-bar" data-c="offline">
+    <div class="ibox"><i data-ic="hard-drive" data-s="20"></i></div>
+    <div class="grow"><b>Kho lưu Offline (Chống 404)</b><p class="muted sm">Đọc lại bài đã lưu ngay cả khi mất mạng hoặc bị xóa</p></div>
+    <span class="badge off num" id="cnt-offline">0 bài</span>
+  </button>
 
   <div id="p-forums">
     <div class="card">
@@ -973,7 +1005,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   </div>
 
   <div class="card">
-    <div class="row gap"><i data-ic="database"></i><b>Sao lưu &amp; Dữ liệu (JSON)</b></div>
+    <div class="row gap"><i data-ic="database"></i><b>Sao lưu &amp; Dữ liệu (JSON / Offline)</b></div>
     <p class="kv">Lưu bài đánh dấu, tiến độ đọc, box ghim và cài đặt sang máy khác.</p>
     <label class="chk-row">
       <input type="checkbox" id="exp-secrets">
@@ -985,6 +1017,8 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     </div>
     <input type="file" id="imp-file" accept=".json,application/json" hidden>
     <div class="hr"></div>
+    <p class="kv" id="off-stats">Bộ nhớ đọc Offline: đang kiểm tra…</p>
+    <button class="btn soft" id="clr-offline">Xóa toàn bộ bài lưu Offline</button>
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
@@ -1019,8 +1053,11 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
       <button class="rbtn" id="g-copy" aria-label="Sao chép toàn bộ link ảnh"><i data-ic="copy" data-s="19"></i></button>
     </header>
     <div class="pad">
-      <div class="seg" id="g-seg" style="margin-top:0;max-width:460px">
-        <button data-v="all" class="on">Tất cả</button><button data-v="image">Ảnh</button><button data-v="video">Video</button>
+      <div class="g-filter-row">
+        <div class="seg grow" id="g-seg" style="margin-top:0;max-width:340px">
+          <button data-v="all" class="on">Tất cả</button><button data-v="image">Ảnh</button><button data-v="video">Video</button>
+        </div>
+        <button class="op-pill" id="g-op-only" title="Chỉ hiện ảnh/video của chủ thớt (OP)" hidden>👤 Chỉ OP</button>
       </div>
       <div class="g-prog-row" id="g-prog-row" hidden>
         <div class="bar" id="g-bar"><i></i></div>
@@ -1039,6 +1076,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <header class="g-head">
       <button class="rbtn" id="r-back" aria-label="Quay lại"><i data-ic="arrow-left" data-s="19"></i></button>
       <div class="grow"><b class="clip t17" id="r-title" style="display:block">Đang tải bài viết…</b><small class="muted num clip" id="r-sub" style="display:block"></small></div>
+      <button class="rbtn" id="r-offline" title="Lưu toàn bộ chủ đề đọc Offline (chống 404)"><i data-ic="hard-drive" data-s="18"></i></button>
       <button class="rbtn" id="r-aa" title="Tùy chỉnh hiển thị (Giao diện, cỡ chữ, tìm trong trang)">Aa</button>
       <button class="rbtn on" id="r-gal" title="Xem dạng Lưới thẻ toàn bộ Ảnh/Video"><i data-ic="grid" data-s="19"></i></button>
       <button class="rbtn" id="r-save" aria-label="Lưu bài"><i data-ic="bookmark" data-s="19"></i></button>
@@ -1096,7 +1134,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   </div>
 </div>
 
-<!-- ══════════ OVERLAY: LIGHTBOX (XEM ẢNH FULLSCREEN + ZOOM CUỘN CHUỘT) ══════════ -->
+<!-- ══════════ OVERLAY: LIGHTBOX (XEM ẢNH FULLSCREEN + ZOOM CUỘN CHUỘT + NHẢY TỚI BÀI VIẾT) ══════════ -->
 <div class="ov dark" id="lb" hidden>
   <div class="stage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div>
   <div class="lb-top">
@@ -1111,6 +1149,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   <button class="nav r" id="lb-next" aria-label="Ảnh sau">›</button>
   <div class="lb-bot">
     <div class="lb-cap clip" id="lb-cap"></div>
+    <button class="lb-jump-btn" id="lb-jump-post" title="Mở bài viết chứa ảnh này" hidden><i data-ic="file-text" data-s="14"></i> <span id="lb-jump-txt">Xem bài</span></button>
     <div class="lb-zoom-bar">
       <button class="rbtn dim" id="lb-zout" style="width:34px;height:34px;font-size:18px" aria-label="Thu nhỏ">−</button>
       <button class="pill" id="lb-zreset" style="padding:5px 10px;font-size:12px" title="Đặt lại tỷ lệ 100%">100%</button>
@@ -1168,6 +1207,7 @@ const IC = {
   palette: '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>',
   database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
   'external-link': '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+  'hard-drive': '<line x1="22" y1="12" x2="2" y2="12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><line x1="6" y1="16" x2="6.01" y2="16"/><line x1="10" y1="16" x2="10.01" y2="16"/>',
   trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
 };
 const ic = (n, s = 21, sw = 2) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${IC[n] || ''}</svg>`;
@@ -1178,6 +1218,55 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('xr.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xr.' + k, JSON.stringify(v)); } catch {} },
 };
+
+/* ───────── LƯU OFFLINE CHỐNG 404 (INDEXEDDB) ───────── */
+const offlineDB = (() => {
+  const DB_NAME = 'xam_reader_offline_v1';
+  const STORE = 'threads';
+  let dbPromise = null;
+  const open = () => {
+    if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve) => {
+        try {
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch { resolve(null); }
+      });
+    }
+    return dbPromise;
+  };
+  const tx = async (mode, fn) => {
+    const db = await open();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const t = db.transaction(STORE, mode);
+        const st = t.objectStore(STORE);
+        const req = fn(st);
+        if (req) {
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } else {
+          t.oncomplete = () => resolve(true);
+          t.onerror = () => resolve(null);
+        }
+      } catch { resolve(null); }
+    });
+  };
+  return {
+    get: (key) => tx('readonly', (st) => st.get(key)),
+    put: (record) => tx('readwrite', (st) => st.put(record)),
+    del: (key) => tx('readwrite', (st) => st.delete(key)),
+    clear: () => tx('readwrite', (st) => st.clear()),
+    getAll: async () => (await tx('readonly', (st) => st.getAll())) || [],
+  };
+})();
 
 const DEFAULT_DOMAIN = 'https://xamvn.work';
 const defaultCols = innerWidth > 900 ? 5 : (innerWidth > 600 ? 3 : 2);
@@ -1396,7 +1485,9 @@ function isLoggedInHtml(html) {
   return /data-logged-in="true"|p-navgroup-link--user|account\/visitor-menu/i.test(html || '');
 }
 
-async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = false, timeoutMs = 15000, signal = null } = {}) {
+const DESKTOP_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = false, timeoutMs = 15000, signal = null, ua = undefined } = {}) {
   let r;
   try {
     r = await gateFetch(cfg.proxy, {
@@ -1405,7 +1496,7 @@ async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = f
       body: JSON.stringify({
         url, method, body, contentType,
         cookie: isXamUrl(url) ? cookieHeader() : '',
-        ua: cfg.ua || undefined,
+        ua: ua || cfg.ua || undefined,
       }),
     }, timeoutMs, signal);
   } catch (e) {
@@ -1581,22 +1672,28 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
 /* ───────── PARSER XENFORO 2 ───────── */
 function parsePage(html, base, pageNum = 1) {
   const d = dp(html), media = [], seen = new Set();
-  const add = (type, raw, author = '') => {
+  const add = (type, raw, author = '', postId = '') => {
     const u = abs(raw, base);
     if (!u || seen.has(u)) return;
     seen.add(u);
-    media.push({ type, url: u, page: pageNum, author });
+    media.push({ type, url: u, page: pageNum, author, postId });
   };
+  const opEl = d.querySelector('.p-description .username');
+  let opAuthor = opEl ? opEl.textContent.trim() : '';
+
   let nodes = [...d.querySelectorAll('article.message--post')];
   if (!nodes.length) nodes = [...d.querySelectorAll('.message-body')];
 
-  nodes.forEach((node) => {
+  nodes.forEach((node, idx) => {
     const au = node.dataset?.author || (node.querySelector('.username') ? node.querySelector('.username').textContent.trim() : '');
+    if (idx === 0 && !opAuthor && au) opAuthor = au;
+    const idRaw = node.id || node.dataset?.content || '';
+    const postId = (idRaw.match(/(\d+)/) || [])[1] || '';
     const body = node.classList.contains('message-body') ? node : (node.querySelector('.message-body') || node);
     body.querySelectorAll('img.bbImage, img').forEach((img) => {
       if (/avatar|smilie|emoji|reaction/i.test(img.className) || img.dataset.smilie || img.closest('blockquote')) return;
       const full = img.closest('a.js-lbImage')?.getAttribute('href');
-      add('image', img.dataset.url || full || img.dataset.src || img.dataset.original || img.getAttribute('src'), au);
+      add('image', img.dataset.url || full || img.dataset.src || img.dataset.original || img.getAttribute('src'), au, postId);
     });
     body.querySelectorAll('video, iframe').forEach((v) => {
       if (v.closest('blockquote')) return;
@@ -1605,13 +1702,13 @@ function parsePage(html, base, pageNum = 1) {
         const srcEl = v.querySelector('source');
         if (srcEl) raw = srcEl.getAttribute('src') || srcEl.dataset.src;
       }
-      add('video', raw, au);
+      add('video', raw, au, postId);
     });
     body.querySelectorAll('a[href]').forEach((a) => {
       const h = a.getAttribute('href');
-      if (h && VID.test(h) && !a.closest('blockquote')) add('video', h, au);
+      if (h && VID.test(h) && !a.closest('blockquote')) add('video', h, au, postId);
     });
-    node.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => add('image', a.getAttribute('href'), au));
+    node.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => add('image', a.getAttribute('href'), au, postId));
   });
 
   d.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => add('image', a.getAttribute('href')));
@@ -1621,7 +1718,7 @@ function parsePage(html, base, pageNum = 1) {
     if (n > last) last = n;
   });
   const t = d.querySelector('h1.p-title-value') || d.querySelector('title');
-  return { media, last, title: t ? t.textContent.replace(/\s+/g, ' ').trim() : '' };
+  return { media, last, opAuthor, title: t ? t.textContent.replace(/\s+/g, ' ').trim() : '' };
 }
 
 function parseList(html, base) {
@@ -1804,19 +1901,47 @@ const chainFor = (thumb) => {
 };
 
 /* ───────── QUÉT LƯỚI ẢNH HỖ TRỢ DỪNG & QUÉT TIẾP ───────── */
-async function scrapeThread(input, { fallbackTitle = '', stateObj, cancelled, signal, onTitle, onResolvedUrl, onProgress }) {
+async function scrapeThread(input, { fallbackTitle = '', stateObj, cancelled, signal, onTitle, onOpAuthor, onResolvedUrl, onProgress }) {
   // Nếu đang Quét tiếp từ trạng thái đã dừng, tận dụng dữ liệu trang đã tải
   let origin, root, total, by, q, done, isArchived;
   if (stateObj && stateObj.resumeCtx) {
     ({ origin, root, total, by, q, done, isArchived } = stateObj.resumeCtx);
   } else {
-    const first = await fetchThreadWithFallback(input, fallbackTitle, 1, signal);
+    let first;
+    try {
+      first = await fetchThreadWithFallback(input, fallbackTitle, 1, signal);
+    } catch (err) {
+      if (isAbortErr(err)) throw err;
+      const offRec = await offlineDB.get(threadKey(input));
+      if (offRec && offRec.savedPages) {
+        if (onTitle && offRec.title) onTitle(offRec.title);
+        if (onOpAuthor && offRec.opAuthor) onOpAuthor(offRec.opAuthor);
+        const list = [], seen = new Set();
+        const pageNums = Object.keys(offRec.savedPages).map(Number).sort((a, b) => a - b);
+        for (const pNum of pageNums) {
+          const pg = offRec.savedPages[pNum];
+          for (const post of (pg.posts || [])) {
+            for (const m of (post.mediaList || [])) {
+              if (!seen.has(m.url)) {
+                seen.add(m.url);
+                list.push({ type: m.type, url: m.url, page: pNum, author: post.author, postId: post.postId });
+              }
+            }
+          }
+        }
+        onProgress(list, pageNums.length, offRec.totalPages || pageNums.length);
+        toast('💾 Đang xem danh sách ảnh từ bản lưu Offline');
+        return { failed: 0, recovered: 0, isArchived: true, stopped: false, remaining: 0 };
+      }
+      throw err;
+    }
     origin = originOf(first.url) || cfg.domain;
     root = first.canonicalRoot || normThread(first.url).replace(/\/+$/, '');
     if (onResolvedUrl) onResolvedUrl(root + '/');
     const cur = first.resolvedPage || +((first.url.match(/page-(\d+)/) || [])[1] || 1);
     const p1 = parsePage(first.html, origin, cur);
     if (onTitle) onTitle(p1.title);
+    if (onOpAuthor && p1.opAuthor) onOpAuthor(p1.opAuthor);
     isArchived = !!first.isArchived;
     total = isArchived ? 1 : p1.last;
     by = new Map([[cur, p1.media]]);
@@ -1957,18 +2082,51 @@ async function ensureAuth(force = false) {
   return authPromise;
 }
 
-/* ───────── HỆ THỐNG TÌM KIẾM ĐA NGUỒN CÓ HỖ TRỢ HỦY TỨC THÌ ───────── */
+/* ───────── HỆ THỐNG TÌM KIẾM ĐA NGUỒN NÂNG CẤP (XENFORO GROUPED + MULTI-PASS + TAGS + WAYBACK + CSE + WEB) ───────── */
+function decodeSearchRedirectUrl(rawUrl) {
+  let u = String(rawUrl || '').trim();
+  const mBing = u.match(/[?&]u=a1([^&]+)/i);
+  if (mBing) {
+    try {
+      const b64 = mBing[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      u = atob(padded);
+      return u;
+    } catch {}
+  }
+  const mYahoo = u.match(/\/RU=([^/]+)\//i);
+  if (mYahoo) {
+    try { return decodeURIComponent(mYahoo[1]); } catch {}
+  }
+  const mParam = u.match(/[?&](?:uddg|url|q|u)=([^&]+)/i);
+  if (mParam) {
+    try { return decodeURIComponent(mParam[1]); } catch {}
+  }
+  return u;
+}
+
+function normalizeViSearch(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+}
+
+function hasWholeWord(normText, word) {
+  if (!word) return false;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^a-z0-9])${escaped}(?=$|[^a-z0-9])`).test(normText);
+}
+
 async function searchForum({ q, by, exact, order, signal, onPartial }) {
   const kw = q.trim();
   const seen = new Set(), out = [];
   let xfCount = 0, extCount = 0;
 
   const isAborted = () => !!(signal && signal.aborted);
-  const rmTone = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+  const rmTone = normalizeViSearch;
   const kNorm = rmTone(kw);
   const kTokens = kNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
   const kCompact = kTokens.join('');
   const tagSlug = kTokens.join('-');
+  const hasDiacritics = kNorm !== kw.toLowerCase().trim();
 
   const hasShortWord = kw.split(/\s+/).some((w) => w.length <= 3);
   const queryTerm = (exact || (hasShortWord && kw.includes(' '))) ? `"${kw}"` : kw;
@@ -1988,21 +2146,53 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     } catch { return slug; }
   };
 
-  const isRelevantResult = (title, url, snippet = '', author = '') => {
+  // Kiểm tra liên quan theo nguyên từ (whole-word), tránh lỗi "hai" khớp nhầm vào "phải"/"khai"
+  const isRelevantResult = (title, url, snippet = '', author = '', strict = false) => {
     const lowTitle = rmTone(title);
     if (/thong bao xamvn bi chan|kien thuc - ci ngoai/i.test(lowTitle) && !lowTitle.includes(kNorm)) return false;
     if (!kTokens.length) return true;
     const hay = rmTone(`${title} ${url} ${snippet} ${author}`);
     const hayCompact = hay.replace(/[^a-z0-9]/g, '');
-    if (hay.includes(kNorm)) return true;
-    if (kCompact.length >= 3 && hayCompact.includes(kCompact)) return true;
-    const matched = kTokens.filter((tk) => hay.includes(tk)).length;
-    return matched >= Math.max(1, Math.floor(kTokens.length / 2));
+    if (hasWholeWord(hay, kNorm)) return true;
+    if (kCompact.length >= 4 && hayCompact.includes(kCompact)) return true;
+    const matched = kTokens.filter((tk) => hasWholeWord(hay, tk)).length;
+    if (kTokens.length === 1) {
+      return matched >= 1 || (kTokens[0].length >= 4 && hay.includes(kTokens[0]));
+    }
+    if (strict || kTokens.length === 2) {
+      return matched === kTokens.length;
+    }
+    return matched >= Math.ceil(kTokens.length * 0.65);
+  };
+
+  const scoreResult = (item) => {
+    const tNorm = rmTone(item.title || '');
+    const uNorm = rmTone(item.url || '');
+    const sNorm = rmTone(item.snippet || '');
+    let score = item._native ? 20 : 0;
+    if (kNorm && hasWholeWord(tNorm, kNorm)) score += 120;
+    if (kCompact.length >= 4 && tNorm.replace(/[^a-z0-9]/g, '').includes(kCompact)) score += 85;
+    if (kCompact.length >= 4 && uNorm.replace(/[^a-z0-9]/g, '').includes(kCompact)) score += 60;
+    let titleHits = 0;
+    for (const tk of kTokens) {
+      if (hasWholeWord(tNorm, tk)) { score += 24; titleHits++; }
+      else if (hasWholeWord(uNorm, tk)) score += 14;
+      else if (hasWholeWord(sNorm, tk)) score += 8;
+    }
+    if (kTokens.length > 1 && titleHits === kTokens.length) score += 70;
+    return score;
+  };
+
+  const sortedOut = () => {
+    if (order === 'relevance') {
+      return [...out].sort((a, b) => (b._score || 0) - (a._score || 0));
+    }
+    return [...out];
   };
 
   const notifyPartial = () => {
     if (onPartial && out.length > 0 && !isAborted()) {
-      onPartial({ list: [...out], xfCount, extCount });
+      onPartial({ list: sortedOut(), xfCount, extCount });
     }
   };
 
@@ -2016,7 +2206,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       return {
         list: [{
           url: finalUrl, title: p.title || finalUrl, prefix: 'Link trực tiếp',
-          isSticky: false, author: '',
+          isSticky: false, author: p.opAuthor || '',
           snippet: `Tìm thấy ${p.media.length} ảnh/video trên trang ${r.resolvedPage || 1} · Tổng ${p.last} trang`,
           meta: hostOf(finalUrl),
         }],
@@ -2035,7 +2225,9 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       if (seen.has(key)) continue;
       const cleanT = cleanSearchTitle(item.title) || item.title;
       seen.add(key);
-      out.push({ ...item, url: rebase(item.url), title: cleanT });
+      const rec = { ...item, url: rebase(item.url), title: cleanT, _native: isNative };
+      rec._score = scoreResult(rec);
+      out.push(rec);
       added++;
       if (isNative) xfCount++; else extCount++;
     }
@@ -2045,11 +2237,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
 
   const pushRawLink = (rawUrl, rawTitle, snippet = '', meta = '', checkRel = true) => {
     if (!rawUrl || isAborted()) return;
-    let u = rawUrl.trim();
-    const mRU = u.match(/\/RU=([^/]+)\/RK=/i) || u.match(/[?&](?:uddg|url|q|u)=([^&]+)/i);
-    if (mRU && !u.includes('u=a1')) { try { u = decodeURIComponent(mRU[1]); } catch {} }
-    const mBing = u.match(/[?&]u=a1([^&]+)/i);
-    if (mBing) { try { u = atob(mBing[1].replace(/-/g, '+').replace(/_/g, '/')); } catch {} }
+    let u = decodeSearchRedirectUrl(rawUrl);
     if (u.includes('...') || u.includes('%E2%80%A6')) return;
 
     const mThreadPath = u.match(/\/(threads|posts)\/[^/?#]+/i);
@@ -2068,16 +2256,19 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     const fallbackTitle = mSlug ? slugToTitle(mSlug[1]) : cleanUrl;
     const cleanTitle = cleanSearchTitle(rawTitle) || fallbackTitle;
     if (!cleanTitle || cleanTitle.length < 2) return;
-    if (checkRel && !isRelevantResult(cleanTitle, cleanUrl, snippet)) return;
+    if (checkRel && !isRelevantResult(cleanTitle, cleanUrl, snippet, '', false)) return;
 
     seen.add(key);
-    out.push({
+    const rec = {
       url: cleanUrl, title: cleanTitle,
       prefix: meta.includes('Kho lưu trữ') ? 'Lưu trữ' : '',
       isSticky: false, author: '',
       snippet: String(snippet || '').replace(/\s+/g, ' ').trim(),
       meta: meta || 'Kho lưu trữ Xamvn',
-    });
+      _native: false,
+    };
+    rec._score = scoreResult(rec);
+    out.push(rec);
     extCount++;
     notifyPartial();
   };
@@ -2086,8 +2277,10 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     await ensureAuth(false);
   }
 
-  // LUỒNG 1: XenForo 2
-  const harvestXfSearchUrl = async (searchPageUrl, initialHtml = '', queryUsed = queryTerm) => {
+  // LUỒNG 1: XenForo 2 (luôn gom theo chủ đề grouped=1 + đọc đúng link phân trang + theo olderUrl + multi-pass)
+  const isXfEmptySearch = (html) => /No results found|Không tìm thấy kết quả|The search could not be completed/i.test(html || '');
+
+  const harvestXfSearchUrl = async (searchPageUrl, initialHtml = '') => {
     if (isAborted()) return;
     const base = cfg.domain;
     const firstHtml = initialHtml || (await fx(rebase(searchPageUrl), { timeoutMs: 10000, signal })).html;
@@ -2095,21 +2288,44 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     addListItems(p1.list, true);
 
     const d = dp(firstHtml);
-    const navHref = d.querySelector('.pageNav a[href*="/search/"]')?.getAttribute('href') || searchPageUrl;
-    const sMatch = String(navHref).match(/(\/search\/\d+\/)/i) || String(firstHtml).match(/(\/search\/\d+\/)/i);
-
-    if (sMatch && p1.last > 1 && !isAborted()) {
-      const searchPath = sMatch[1];
-      const maxP = Math.min(p1.last, 4);
-      const qStr = `q=${encodeURIComponent(queryUsed)}&o=${encodeURIComponent(order || 'relevance')}${by === 'thread' ? '&c[title_only]=1' : ''}`;
-      const pagePromises = [];
-      for (let p = 2; p <= maxP; p++) {
-        pagePromises.push(fx(`${cfg.domain}${searchPath}?page=${p}&${qStr}`, { timeoutMs: 9000, signal }));
+    // Lấy link phân trang thực tế do XenForo sinh ra (giữ trọn vẹn g=1, t=post, c[title_only]=1...)
+    const pageUrls = new Map();
+    d.querySelectorAll('.pageNav a[href*="/search/"], .pageNav-main a[href*="/search/"]').forEach((a) => {
+      const full = abs(a.getAttribute('href'), base);
+      if (!full) return;
+      const pm = full.match(/[?&]page=(\d+)/);
+      if (pm) {
+        const pn = +pm[1];
+        if (pn >= 2 && pn <= 5 && !pageUrls.has(pn)) pageUrls.set(pn, rebase(full));
       }
-      const pages = await Promise.allSettled(pagePromises);
+    });
+
+    // Nếu không bắt được đủ link từng trang nhưng có mẫu page=2, nội suy lên tối đa trang 5
+    if (pageUrls.size && p1.last > 2) {
+      const sampleUrl = pageUrls.values().next().value;
+      const maxP = Math.min(p1.last, 5);
+      for (let p = 2; p <= maxP; p++) {
+        if (!pageUrls.has(p)) pageUrls.set(p, sampleUrl.replace(/([?&]page=)\d+/, `$1${p}`));
+      }
+    }
+
+    if (pageUrls.size && !isAborted()) {
+      const pages = await Promise.allSettled(
+        [...pageUrls.values()].map((u) => fx(u, { timeoutMs: 9000, signal })),
+      );
       for (const mp of pages) {
         if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, true);
       }
+    }
+
+    // Theo link "Xem kết quả cũ hơn" (older?before=...) nếu số chủ đề còn ít
+    if (p1.olderUrl && xfCount < 25 && !isAborted()) {
+      try {
+        const olderRes = await fx(rebase(p1.olderUrl), { allowErrorStatus: true, timeoutMs: 9000, signal });
+        if (olderRes.status < 400 && (olderRes.html.includes('structItem') || olderRes.html.includes('contentRow'))) {
+          addListItems(parseList(olderRes.html, base).list, true);
+        }
+      } catch {}
     }
   };
 
@@ -2129,20 +2345,30 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       }
       p.set('order', ordToUse);
       p.set('search_type', 'post');
-      if (modeToUse !== 'post') p.set('grouped', '1');
+      // QUAN TRỌNG: Luôn gom kết quả theo chủ đề (grouped=1) để 1 trang trả tới 20 chủ đề khác nhau thay vì 20 bài trong cùng 3-4 thớt
+      p.set('grouped', '1');
       if (tok) p.set('_xfToken', tok);
       if (withJson) p.set('_xfResponseType', 'json');
       return p.toString();
+    };
+
+    const isSearchResultHtml = (r) => {
+      if (!r || !r.html) return false;
+      const u = String(r.url || '');
+      const hasList = r.html.includes('contentRow') || r.html.includes('structItem');
+      if (!hasList) return false;
+      return /\/search\//i.test(u) || /data-template="search_results"/i.test(r.html) || r.html.includes('contentRow-title');
     };
 
     const res = await fx(`${cfg.domain}/search/search`, {
       method: 'POST', contentType: 'application/x-www-form-urlencoded',
       body: buildBody(cachedXfToken, false), allowErrorStatus: true, timeoutMs: 10000, signal,
     });
-    if (res.html.includes('structItem') || res.html.includes('contentRow')) {
-      await harvestXfSearchUrl(res.url || `${cfg.domain}/search/`, res.html, kwToUse);
+    if (isSearchResultHtml(res)) {
+      await harvestXfSearchUrl(res.url || `${cfg.domain}/search/`, res.html);
       return;
     }
+    if (isXfEmptySearch(res.html)) return;
 
     if (isAborted()) return;
     const freshForm = await fx(`${cfg.domain}/search/`, { allowErrorStatus: true, timeoutMs: 7000, signal });
@@ -2155,10 +2381,10 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       });
       try {
         const j = JSON.parse(retryRes.html);
-        if (j.redirect) { await harvestXfSearchUrl(abs(j.redirect, cfg.domain), '', kwToUse); return; }
+        if (j.redirect) { await harvestXfSearchUrl(abs(j.redirect, cfg.domain), ''); return; }
       } catch {}
-      if (retryRes.html.includes('structItem') || retryRes.html.includes('contentRow')) {
-        await harvestXfSearchUrl(retryRes.url || `${cfg.domain}/search/`, retryRes.html, kwToUse);
+      if (isSearchResultHtml(retryRes)) {
+        await harvestXfSearchUrl(retryRes.url || `${cfg.domain}/search/`, retryRes.html);
       }
     }
   };
@@ -2166,44 +2392,63 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
   const taskXenForo = (async () => {
     try {
       await runXfSearchAttempt(queryTerm, by, order || 'relevance');
-      if (xfCount === 0 && queryTerm !== kw && !isAborted()) await runXfSearchAttempt(kw, by, 'date');
+      // Mở rộng nếu tìm dấu ngoặc kép ra ít kết quả (< 15)
+      if (xfCount < 15 && queryTerm !== kw && !exact && !isAborted()) {
+        await runXfSearchAttempt(kw, by, 'date');
+      }
+      // Tìm thêm riêng theo tiêu đề (bắt các thớt có tiêu đề chứa từ khóa nhưng bị bài mới đẩy xuống)
+      if (xfCount < 15 && by === 'post' && !isAborted()) {
+        await runXfSearchAttempt(kw, 'thread', 'date');
+      }
+      // Thử thêm phiên bản không dấu nếu người dùng gõ tiếng Việt có dấu (VD: "hải sapa" -> "hai sapa")
+      if (xfCount < 12 && hasDiacritics && by !== 'author' && !exact && !isAborted()) {
+        await runXfSearchAttempt(kNorm, by === 'thread' ? 'thread' : 'post', 'date');
+      }
+      // Nếu tìm 1 từ không có kết quả, thử coi đó là tên tác giả
       if (xfCount === 0 && by !== 'author' && !/\s/.test(kw) && kw.length >= 3 && !isAborted()) {
         await runXfSearchAttempt(kw, 'author', 'date');
       }
     } catch {}
   })();
 
-  // LUỒNG 2: Tags
+  // LUỒNG 2: Tags (thử cả dạng gạch nối và dạng viết liền, chỉ nhận khi thực sự là trang tag)
   const taskTags = (async () => {
     if (!tagSlug || by === 'author' || isAborted()) return;
-    try {
-      const tagRes = await fx(`${cfg.domain}/tags/${tagSlug}/`, { allowErrorStatus: true, timeoutMs: 8000, signal });
-      if (tagRes.status < 400 && (tagRes.html.includes('structItem') || tagRes.html.includes('contentRow'))) {
-        const base = originOf(tagRes.url) || cfg.domain;
-        const p1 = parseList(tagRes.html, base);
-        addListItems(p1.list, true);
-        if (p1.last > 1 && !isAborted()) {
-          const more = await Promise.allSettled(
-            [2, 3].filter((p) => p <= p1.last).map((p) => fx(`${cfg.domain}/tags/${tagSlug}/page-${p}`, { timeoutMs: 8000, signal })),
-          );
-          for (const mp of more) {
-            if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, true);
+    const slugs = [...new Set([tagSlug, kCompact !== tagSlug && kCompact.length >= 4 ? kCompact : ''].filter(Boolean))];
+    await Promise.allSettled(slugs.map(async (sl) => {
+      if (isAborted()) return;
+      try {
+        const tagRes = await fx(`${cfg.domain}/tags/${sl}/`, { allowErrorStatus: true, timeoutMs: 8000, signal });
+        const isTagPage = /\/tags\//i.test(tagRes.url || '') && (/data-template="tag_view"/i.test(tagRes.html) || tagRes.html.includes('contentRow'));
+        if (tagRes.status < 400 && isTagPage) {
+          const base = originOf(tagRes.url) || cfg.domain;
+          const p1 = parseList(tagRes.html, base);
+          addListItems(p1.list, true);
+          if (p1.last > 1 && !isAborted()) {
+            const more = await Promise.allSettled(
+              [2, 3].filter((p) => p <= p1.last).map((p) => fx(`${cfg.domain}/tags/${sl}/page-${p}`, { timeoutMs: 8000, signal })),
+            );
+            for (const mp of more) {
+              if (mp.status === 'fulfilled') addListItems(parseList(mp.value.html, base).list, true);
+            }
           }
         }
-      }
-    } catch {}
+      } catch {}
+    }));
   })();
 
-  // LUỒNG 3: Wayback Machine CDX song song
+  // LUỒNG 3: Wayback Machine CDX tối ưu tốc độ (lọc thẳng bằng từ dài nhất trên URL index + regex (?i))
   const taskWaybackCDX = (async () => {
     if (by === 'author' || !kTokens.length || isAborted()) return;
-    const filterStr = kTokens.map((tk) => `filter=${encodeURIComponent(`original:.*${tk}.*`)}`).join('&');
-    const coreDomains = ['xamvn.com', 'xamvn.vc', 'xamvn.work', 'xamvn.id'];
+    const sortedTokens = [...kTokens].sort((a, b) => b.length - a.length);
+    const anchor = sortedTokens[0];
+    const extraFilters = sortedTokens.slice(1).map((tk) => `filter=${encodeURIComponent(`original:(?i).*${tk}.*`)}`).join('&');
+    const coreDomains = ['xamvn.com', 'xamvn.vc', 'xamvn.work', 'xamvn.id', 'xamvn.gay'];
     await Promise.allSettled(coreDomains.map(async (dom) => {
       if (isAborted()) return;
-      const cdxUrl = `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`;
+      const cdxUrl = `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*${encodeURIComponent(anchor)}*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40${extraFilters ? '&' + extraFilters : ''}`;
       try {
-        const pr = await fx(cdxUrl, { allowErrorStatus: true, timeoutMs: 8500, signal });
+        const pr = await fx(cdxUrl, { allowErrorStatus: true, timeoutMs: 12000, signal, ua: DESKTOP_UA });
         if (pr.status === 200 && pr.html.trim().startsWith('[')) {
           const rows = JSON.parse(pr.html);
           for (let i = 1; i < rows.length; i++) {
@@ -2219,7 +2464,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     }));
   })();
 
-  // LUỒNG 4: Google CSE
+  // LUỒNG 4: Google CSE (lấy tới 20 kết quả)
   const taskGoogleCSE = (async () => {
     if (by === 'author' || isAborted()) return;
     try {
@@ -2228,7 +2473,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
         const mCx = gsPage.html.match(/cse\.js\?cx=([a-zA-Z0-9:_=-]+)/i) || gsPage.html.match(/["']cx["']\s*:\s*["']([a-zA-Z0-9:_=-]+)["']/i);
         if (mCx) {
           const cx = mCx[1];
-          const cseScript = await fx(`https://cse.google.com/cse.js?cx=${encodeURIComponent(cx)}`, { allowErrorStatus: true, timeoutMs: 7000, signal });
+          const cseScript = await fx(`https://cse.google.com/cse.js?cx=${encodeURIComponent(cx)}`, { allowErrorStatus: true, timeoutMs: 7000, signal, ua: DESKTOP_UA });
           const mTok = cseScript.html.match(/"cse_token"\s*:\s*"([^"]+)"/);
           const mVer = cseScript.html.match(/"cselibVersion"\s*:\s*"([^"]+)"/);
           if (mTok) cachedCse = { cx, tok: mTok[1], ver: mVer ? mVer[1] : '8435450f13508ca1', t: Date.now() };
@@ -2237,44 +2482,57 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       if (!cachedCse || isAborted()) return;
       const { cx, tok, ver } = cachedCse;
       const sortParam = order === 'date' ? '&sort=date' : '';
-      const r = await fx(`https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=10&start=0&hl=vi&source=gcsc&cselibv=${encodeURIComponent(ver)}&cx=${encodeURIComponent(cx)}&q=${encodeURIComponent(kw)}&safe=off&cse_tok=${encodeURIComponent(tok)}${sortParam}&exp=csqr,cc&callback=cb`, { allowErrorStatus: true, timeoutMs: 7500, signal });
-      const jsonMatch = (r.html || '').match(/cb\(([\s\S]*)\)\s*;?\s*$/);
-      if (jsonMatch) {
+      const fetchCsePage = async (start) => {
+        const r = await fx(`https://cse.google.com/cse/element/v1?rsz=filtered_cse&num=10&start=${start}&hl=vi&source=gcsc&cselibv=${encodeURIComponent(ver)}&cx=${encodeURIComponent(cx)}&q=${encodeURIComponent(kw)}&safe=off&cse_tok=${encodeURIComponent(tok)}${sortParam}&exp=csqr,cc&callback=cb`, { allowErrorStatus: true, timeoutMs: 7500, signal, ua: DESKTOP_UA });
+        const jsonMatch = (r.html || '').match(/cb\(([\s\S]*)\)\s*;?\s*$/);
+        if (!jsonMatch) return 0;
         const data = JSON.parse(jsonMatch[1]);
-        for (const item of (data.results || [])) {
+        const items = data.results || [];
+        for (const item of items) {
           pushRawLink(item.unescapedUrl || item.url, item.titleNoFormatting || item.title, item.contentNoFormatting || item.content, 'Google Search Xamvn', false);
         }
-      }
+        return items.length;
+      };
+      const n1 = await fetchCsePage(0);
+      if (n1 >= 8 && !isAborted()) await fetchCsePage(10);
     } catch {}
   })();
 
-  // LUỒNG 5: Web Search
+  // LUỒNG 5: Web Search (dùng Desktop UA + truy vấn site: chuẩn + giải mã Bing base64url padding & Yahoo /RU=/)
   const taskExternalWeb = (async () => {
     if (by === 'author' || isAborted()) return;
-    const q1 = `"${kw}" xamvn threads`;
-    const q2 = `"${tagSlug}" xamvn threads`;
+    const siteExpr = `(site:xamvn.work OR site:xamvn.vc OR site:xamvn.id OR site:xamvn.com)`;
+    const qSiteExact = `${siteExpr} "${kw}"`;
+    const qSiteLoose = `${siteExpr} ${kw}`;
+    const qBroad = `xamvn "${kw}"`;
+    const qNoAccent = hasDiacritics ? `${siteExpr} ${kNorm}` : `xamvn ${tagSlug}`;
+
     const seUrls = [
-      `https://search.yahoo.com/search?p=${encodeURIComponent(q1)}&n=40`,
-      `https://uk.search.yahoo.com/search?p=${encodeURIComponent(q2)}&n=40`,
-      `https://www.bing.com/search?q=${encodeURIComponent(q1)}&count=40`,
-      `https://search.brave.com/search?q=${encodeURIComponent(q1)}&source=web`,
-      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q1)}`,
+      `https://www.bing.com/search?q=${encodeURIComponent(qSiteLoose)}&count=40`,
+      `https://www.bing.com/search?q=${encodeURIComponent(qBroad)}&count=40`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qSiteExact)}&n=40`,
+      `https://search.yahoo.com/search?p=${encodeURIComponent(qNoAccent)}&n=40`,
+      `https://html.duckduckgo.com/html/?q=${encodeURIComponent(qSiteLoose)}`,
+      `https://search.brave.com/search?q=${encodeURIComponent(qSiteLoose)}&source=web`,
     ];
+
     await Promise.allSettled(seUrls.map(async (u) => {
       if (isAborted()) return;
       try {
-        const res = await fx(u, { allowErrorStatus: true, timeoutMs: 8000, signal });
+        const res = await fx(u, { allowErrorStatus: true, timeoutMs: 9000, signal, ua: DESKTOP_UA });
         if (!res.html) return;
         const d = dp(res.html);
         d.querySelectorAll('a[href]').forEach((a) => {
-          const href = a.getAttribute('href') || '';
-          if (!/(\/|%2f)(threads|posts)(\/|%2f)/i.test(href) && !/RU=.*threads/i.test(href) && !/uddg=.*threads/i.test(href) && !/u=a1/i.test(href)) return;
-          const titleEl = a.querySelector('h3, .title, .fc-emerald') || a;
+          const rawHref = a.getAttribute('href') || '';
+          if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
+          const decoded = decodeSearchRedirectUrl(rawHref);
+          if (!/(xamvn|xamvl)\./i.test(decoded) || !/\/(threads|posts)\//i.test(decoded)) return;
+          const titleEl = a.querySelector('h2, h3, .title, .fc-emerald') || a;
           const text = titleEl.textContent.replace(/\s+/g, ' ').trim();
-          const row = a.closest('div, li, tr');
-          const snEl = row ? row.querySelector('.compText, .result__snippet, .snippet-description, p') : null;
+          const row = a.closest('li, article, .algo, .b_algo, .result, div');
+          const snEl = row ? row.querySelector('.compText, .b_caption p, .result__snippet, .snippet-description, p') : null;
           const snippet = snEl ? snEl.textContent.replace(/\s+/g, ' ').trim() : '';
-          if (text.length > 2) pushRawLink(href, text, snippet, 'Kho lưu trữ Xamvn', true);
+          pushRawLink(decoded, text, snippet, 'Kho lưu trữ Web', true);
         });
       } catch {}
     }));
@@ -2282,7 +2540,8 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
 
   await Promise.allSettled([taskXenForo, taskTags, taskWaybackCDX, taskGoogleCSE, taskExternalWeb]);
 
-  if (out.length < 5 && !isAborted()) {
+  // LUỒNG 6: Quét dự phòng các box sôi nổi nhất (lọc CHẶT theo nguyên từ để không lọt bài rác)
+  if (out.length < 6 && !isAborted()) {
     try {
       const scanUrls = [
         `${cfg.domain}/whats-new/posts/`,
@@ -2295,19 +2554,20 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
       for (const p of pages) {
         if (p.status !== 'fulfilled') continue;
         const { list } = parseList(p.value.html, originOf(p.value.url) || cfg.domain);
-        const matched = list.filter((x) => isRelevantResult(x.title, x.url, x.meta, x.author));
+        const matched = list.filter((x) => isRelevantResult(x.title, x.url, x.meta, x.author, true));
         addListItems(matched, true);
       }
     } catch {}
   }
 
+  const finalList = sortedOut();
   if (isAborted()) {
-    return { list: out, xfCount, extCount, aborted: true };
+    return { list: finalList, xfCount, extCount, aborted: true };
   }
-  if (!out.length) {
+  if (!finalList.length) {
     throw new Error(`Không tìm thấy chủ đề nào khớp với "${kw}".`);
   }
-  return { list: out, xfCount, extCount, aborted: false };
+  return { list: finalList, xfCount, extCount, aborted: false };
 }
 
 /* ───────── QUẢN LÝ OVERLAY & Z-INDEX ĐỘNG (VÁ LỖI READER ↔ GALLERY) ───────── */
@@ -2873,9 +3133,23 @@ const recent = () => store.get('recent', []);
 const saved = () => store.get('saved', []);
 const isSaved = (u) => { const k = threadKey(u); return saved().some((x) => threadKey(x.url) === k); };
 
+async function updateOfflineStats() {
+  const all = await offlineDB.getAll();
+  const n = all.length;
+  const totalKB = all.reduce((sum, r) => sum + (+r.sizeKB || 0), 0);
+  if ($('#cnt-offline')) $('#cnt-offline').textContent = `${n} bài`;
+  if ($('#off-stats')) {
+    $('#off-stats').textContent = n
+      ? `Bộ nhớ đọc Offline: ${n} chủ đề (~${totalKB > 1024 ? (totalKB / 1024).toFixed(1) + ' MB' : totalKB + ' KB'})`
+      : 'Bộ nhớ đọc Offline: chưa lưu chủ đề nào.';
+  }
+  return all;
+}
+
 function updateCatCounts() {
   if ($('#cnt-recent')) $('#cnt-recent').textContent = String(recent().length);
   if ($('#cnt-saved')) $('#cnt-saved').textContent = String(saved().length);
+  updateOfflineStats().catch(() => {});
 }
 
 function addRecent(url, title) {
@@ -2900,9 +3174,9 @@ function toggleSaveThread(url, title) {
   if (activeCat === 'saved') catPanel('saved');
 }
 
-function catPanel(c) {
+async function catPanel(c) {
   activeCat = c;
-  $$('.cats .card').forEach((b) => b.classList.toggle('active-cat', b.dataset.c === c));
+  $$('.cats .card, #cat-offline-bar').forEach((b) => b.classList.toggle('active-cat', b.dataset.c === c));
   $('#p-forums').hidden = c !== 'forums';
   $('#p-link').hidden = c !== 'link';
   const list = $('#cat-list'); list.innerHTML = '';
@@ -2911,6 +3185,16 @@ function catPanel(c) {
     list.innerHTML = a.length
       ? a.map((it) => rowHTML(it, { removable: true })).join('')
       : '<p class="muted" style="text-align:center;padding:24px">Chưa có mục nào.</p>';
+  } else if (c === 'offline') {
+    const all = (await offlineDB.getAll()).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    list.innerHTML = all.length
+      ? all.map((r) => rowHTML({
+          url: r.url,
+          title: r.title || r.url,
+          prefix: 'Offline',
+          meta: `💾 ${r.pageCount || 1}/${r.totalPages || 1} trang · ~${r.sizeKB || 1} KB · ${new Date(r.savedAt || Date.now()).toLocaleDateString('vi-VN')}`,
+        }, { removable: true })).join('')
+      : '<p class="muted" style="text-align:center;padding:24px">Chưa có chủ đề nào lưu Offline. Mở 1 bài viết ở Trình đọc và bấm nút ổ đĩa ở góc trên để lưu chống 404.</p>';
   }
   if (c === 'link') $('#link').focus();
 }
@@ -2920,7 +3204,9 @@ $('.cats').addEventListener('click', (e) => {
   if (c === 'kw' || c === 'au' || c === 'post') goSearch(c);
   else catPanel(c);
 });
-bindRows($('#cat-list'), (rmUrl) => {
+$('#cat-offline-bar').onclick = () => catPanel('offline');
+
+bindRows($('#cat-list'), async (rmUrl) => {
   const k = threadKey(rmUrl);
   if (activeCat === 'saved') {
     store.set('saved', saved().filter((x) => threadKey(x.url) !== k));
@@ -2928,6 +3214,9 @@ bindRows($('#cat-list'), (rmUrl) => {
   } else if (activeCat === 'recent') {
     store.set('recent', recent().filter((x) => threadKey(x.url) !== k));
     toast('Đã xóa khỏi lịch sử xem');
+  } else if (activeCat === 'offline') {
+    await offlineDB.del(k);
+    toast('Đã xóa bản lưu Offline');
   }
   updateCatCounts();
   catPanel(activeCat);
@@ -2939,10 +3228,15 @@ $('#read-link').onclick = () => { const u = resolveLinkInp(); if (u) openReader(
 $('#link').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const u = resolveLinkInp(); if (u) openGallery(u); } });
 $('#paste').onclick = async () => { try { $('#link').value = await navigator.clipboard.readText(); } catch { toast('Không đọc được clipboard, hãy dán thủ công'); } };
 
-/* ───────── TRÌNH ĐỌC BÀI VIẾT (READER) — LỌC TÁC GIẢ, THU GỌN BLOCKQUOTE, /posts/ REDIRECT ───────── */
+/* ───────── TRÌNH ĐỌC BÀI VIẾT (READER) — LỌC TÁC GIẢ, THU GỌN BLOCKQUOTE, /posts/ REDIRECT, LƯU OFFLINE ───────── */
 let R = null, rTok = 0;
 const rdr = $('#rdr'), rList = $('#r-list'), rScroll = $('#r-scroll');
 const syncReaderSave = () => $('#r-save').classList.toggle('on', !!R && isSaved(normThread(R.url)));
+async function syncReaderOfflineBtn() {
+  if (!R) return;
+  const hit = await offlineDB.get(threadKey(R.url));
+  $('#r-offline').classList.toggle('on', !!hit);
+}
 
 seg($('#r-seg'), (v) => {
   if (!R) return;
@@ -3026,6 +3320,61 @@ $('#r-find-inp').addEventListener('input', (e) => {
   renderReaderPosts();
 });
 
+// Lưu toàn bộ (tối đa 15 trang) của chủ đề hiện tại vào IndexedDB chống 404
+let offlineSaving = false;
+$('#r-offline').onclick = async () => {
+  if (!R || offlineSaving) return;
+  const curR = R;
+  offlineSaving = true;
+  const btn = $('#r-offline');
+  btn.innerHTML = '<div class="spin d"></div>';
+  try {
+    const key = threadKey(curR.url);
+    const existing = await offlineDB.get(key);
+    const savedPages = existing && existing.savedPages ? { ...existing.savedPages } : {};
+    const maxPages = Math.min(curR.total || 1, 15);
+    const toFetch = [];
+    for (let p = 1; p <= maxPages; p++) {
+      if (curR.cache.has(p)) {
+        savedPages[p] = curR.cache.get(p);
+      } else if (!savedPages[p]) {
+        toFetch.push(p);
+      }
+    }
+    if (toFetch.length) toast(`💾 Đang tải ${toFetch.length} trang lưu Offline…`);
+    for (const p of toFetch) {
+      if (!R || R !== curR) break;
+      try {
+        const pd = await fetchReaderPageData(curR.url, p, curR.title);
+        savedPages[p] = pd;
+      } catch {}
+    }
+    const pageCount = Object.keys(savedPages).length;
+    if (!pageCount) throw new Error('Chưa tải được trang nào để lưu');
+    const record = {
+      key,
+      url: normThread(curR.url),
+      title: curR.title || curR.url,
+      opAuthor: curR.opAuthor || '',
+      totalPages: curR.total || pageCount,
+      savedPages,
+      pageCount,
+      savedAt: Date.now(),
+    };
+    record.sizeKB = Math.max(1, Math.round(new Blob([JSON.stringify(record)]).size / 1024));
+    await offlineDB.put(record);
+    updateOfflineStats().catch(() => {});
+    syncReaderOfflineBtn();
+    toast(`💾 Đã lưu Offline ${pageCount}/${record.totalPages} trang (~${record.sizeKB} KB)`);
+    if (activeCat === 'offline') catPanel('offline');
+  } catch (e) {
+    toast('✖ Lưu Offline lỗi: ' + e.message);
+  } finally {
+    offlineSaving = false;
+    btn.innerHTML = ic('hard-drive', 18);
+  }
+};
+
 rScroll.addEventListener('scroll', () => {
   const max = rScroll.scrollHeight - rScroll.clientHeight;
   const pct = max > 0 ? clamp((rScroll.scrollTop / max) * 100, 0, 100) : 0;
@@ -3034,11 +3383,23 @@ rScroll.addEventListener('scroll', () => {
 }, { passive: true });
 $('#r-top').onclick = () => rScroll.scrollTo({ top: 0, behavior: 'smooth' });
 
-function openReader(url, title = '', page = 1) {
-  // Nếu Reader đang mở bên dưới cho đúng cùng 1 chủ đề và đang ở trên Gallery -> đóng Gallery để quay về Reader (tránh chồng lớp vô hạn)
+function scrollToPostInReader(postId) {
+  if (!postId) return;
+  const targetEl = rList.querySelector(`.post-card[data-pid="${CSS.escape(String(postId))}"]`);
+  if (targetEl) {
+    rList.querySelectorAll('.post-card.is-target').forEach((el) => el.classList.remove('is-target'));
+    targetEl.classList.add('is-target');
+    requestAnimationFrame(() => targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+}
+
+function openReader(url, title = '', page = 1, targetPostId = '') {
+  // Nếu Reader đang mở bên dưới cho đúng cùng 1 chủ đề và đang ở trên Gallery -> đóng Gallery & nhảy đúng trang/bài
   const targetRebased = rebase(url);
   if (R && !rdr.hidden && !gal.hidden && threadKey(R.url) === threadKey(targetRebased) && +gal.style.zIndex > +rdr.style.zIndex) {
     uiBack();
+    if (page && page !== R.page) loadReaderPage(rTok, page, null, targetPostId);
+    else if (targetPostId) scrollToPostInReader(targetPostId);
     return;
   }
 
@@ -3064,6 +3425,7 @@ function openReader(url, title = '', page = 1) {
     posts: [],
     cache: new Map(),
     isArchived: false,
+    isOffline: false,
     abort: null,
   };
 
@@ -3091,6 +3453,7 @@ function openReader(url, title = '', page = 1) {
       syncAuthorFilterUi();
       renderReaderPosts();
       syncReaderSave();
+      syncReaderOfflineBtn();
     } else {
       rdr.hidden = true;
       R = null;
@@ -3099,23 +3462,52 @@ function openReader(url, title = '', page = 1) {
 
   if (!isPost) addRecent(initialRoot + '/', title);
   syncReaderSave();
-  loadReaderPage(tok, page, isPost ? targetRebased : null);
+  syncReaderOfflineBtn();
+  loadReaderPage(tok, page, isPost ? targetRebased : null, targetPostId);
 }
 
 async function fetchReaderPageData(root, page, fallbackTitle = '', overrideUrl = null, signal = null) {
   if (!overrideUrl && R && R.cache.has(page)) return R.cache.get(page);
   const target = overrideUrl || (page > 1 ? `${root}/page-${page}` : `${root}/`);
-  const res = await fetchThreadWithFallback(target, fallbackTitle, page, signal);
-  const parsed = parseThreadPosts(res.html, originOf(res.url) || cfg.domain);
-  parsed.isArchived = res.isArchived;
-  parsed.canonicalRoot = res.canonicalRoot;
-  parsed.resolvedPage = res.resolvedPage || page;
-  parsed.targetPostId = res.targetPostId || '';
-  if (R) R.cache.set(parsed.resolvedPage, parsed);
-  return parsed;
+  try {
+    const res = await fetchThreadWithFallback(target, fallbackTitle, page, signal);
+    const parsed = parseThreadPosts(res.html, originOf(res.url) || cfg.domain);
+    parsed.isArchived = res.isArchived;
+    parsed.isOffline = false;
+    parsed.canonicalRoot = res.canonicalRoot;
+    parsed.resolvedPage = res.resolvedPage || page;
+    parsed.targetPostId = res.targetPostId || '';
+    if (R) R.cache.set(parsed.resolvedPage, parsed);
+    return parsed;
+  } catch (err) {
+    if (isAbortErr(err)) throw err;
+    // Tự động khôi phục từ Kho lưu Offline (IndexedDB) nếu mất mạng hoặc bài gốc đã bị xóa 404
+    const offRec = await offlineDB.get(threadKey(root));
+    if (offRec && offRec.savedPages) {
+      const availPages = Object.keys(offRec.savedPages).map(Number).sort((a, b) => a - b);
+      const hitPage = offRec.savedPages[page] || offRec.savedPages[availPages[0]];
+      if (hitPage) {
+        const resPage = offRec.savedPages[page] ? page : availPages[0];
+        const offData = {
+          ...hitPage,
+          title: hitPage.title || offRec.title,
+          opAuthor: hitPage.opAuthor || offRec.opAuthor,
+          last: Math.max(offRec.totalPages || 1, availPages[availPages.length - 1] || 1),
+          isArchived: false,
+          isOffline: true,
+          canonicalRoot: normThread(offRec.url).replace(/\/+$/, ''),
+          resolvedPage: resPage,
+          targetPostId: '',
+        };
+        if (R) R.cache.set(resPage, offData);
+        return offData;
+      }
+    }
+    throw err;
+  }
 }
 
-async function loadReaderPage(tok, page, overrideUrl = null) {
+async function loadReaderPage(tok, page, overrideUrl = null, forcedPostId = '') {
   if (!R || tok !== rTok) return;
   if (R.abort) R.abort.abort();
   const ac = new AbortController();
@@ -3134,6 +3526,7 @@ async function loadReaderPage(tok, page, overrideUrl = null) {
     if (d.canonicalRoot && d.canonicalRoot !== R.url) {
       R.url = d.canonicalRoot;
       syncReaderSave();
+      syncReaderOfflineBtn();
     }
     if (d.resolvedPage && d.resolvedPage !== R.page) {
       R.page = d.resolvedPage;
@@ -3146,22 +3539,19 @@ async function loadReaderPage(tok, page, overrideUrl = null) {
 
     if (d.opAuthor && !R.opAuthor) R.opAuthor = d.opAuthor;
     R.isArchived = !!d.isArchived;
+    R.isOffline = !!d.isOffline;
     R.total = d.isArchived ? 1 : (d.last || 1);
     R.posts = d.posts;
     saveProg(R.url + '/', R.page, R.total);
 
+    const pid = forcedPostId || d.targetPostId || '';
     syncAuthorFilterUi();
-    renderReaderPosts(d.targetPostId);
+    renderReaderPosts(pid);
 
-    // Tự động cuộn tới bài đích nếu mở từ link /posts/12345/
-    if (d.targetPostId) {
-      const targetEl = rList.querySelector(`.post-card[data-pid="${CSS.escape(d.targetPostId)}"]`);
-      if (targetEl) {
-        requestAnimationFrame(() => targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-      }
-    }
+    if (pid) scrollToPostInReader(pid);
+    if (R.isOffline) toast('💾 Đang đọc từ bản lưu Offline');
 
-    if (R.page < R.total && !R.isArchived) {
+    if (R.page < R.total && !R.isArchived && !R.isOffline) {
       fetchReaderPageData(R.url, R.page + 1, R.title).catch(() => {});
     }
   } catch (e) {
@@ -3207,7 +3597,8 @@ function renderReaderPosts(highlightPid = '') {
     return (p.plainText || '').toLowerCase().includes(kw) || (p.author || '').toLowerCase().includes(kw);
   });
 
-  $('#r-sub').textContent = `${R.isArchived ? '📦 Lưu trữ · ' : ''}Trang ${R.page}/${R.total} · ${R.opAuthor ? 'OP: ' + R.opAuthor : R.posts.length + ' bài'}`;
+  const modeBadge = R.isOffline ? '💾 Offline · ' : (R.isArchived ? '📦 Lưu trữ · ' : '');
+  $('#r-sub').textContent = `${modeBadge}Trang ${R.page}/${R.total} · ${R.opAuthor ? 'OP: ' + R.opAuthor : R.posts.length + ' bài'}`;
   $('#r-jump').value = R.page;
   $('#r-total').textContent = `/ ${R.total}`;
   $('#r-prev').disabled = R.page <= 1;
@@ -3227,7 +3618,7 @@ function renderReaderPosts(highlightPid = '') {
         ${p.mediaList.map((m, idx) => {
           const isVid = m.type === 'video';
           return `
-          <div class="tile ${isVid ? 'vid' : ''}" data-raw="${esc(m.url)}" data-type="${m.type}" data-au="${esc(p.author)}">
+          <div class="tile ${isVid ? 'vid' : ''}" data-raw="${esc(m.url)}" data-type="${m.type}" data-au="${esc(p.author)}" data-pid="${esc(p.postId)}">
             <div class="tile-head">
               <span class="tile-ic">${ic(isVid ? 'play' : 'image', 11)}</span>
               <span class="tile-name" title="${esc(m.url)}">${esc(fileLabel(m.url, idx))}</span>
@@ -3297,7 +3688,14 @@ rList.addEventListener('click', (e) => {
     const url = card.dataset.raw, type = card.dataset.type;
     if (type === 'video') return openVideo(url);
     const allImgs = [...rList.querySelectorAll('.tile[data-type="image"]')].map((x) => ({
-      type: 'image', url: x.dataset.raw, author: x.dataset.au || '', page: R ? R.page : 1,
+      type: 'image',
+      url: x.dataset.raw,
+      author: x.dataset.au || '',
+      postId: x.dataset.pid || '',
+      page: R ? R.page : 1,
+      threadUrl: R ? R.url + '/' : '',
+      threadTitle: R ? R.title : '',
+      fromReader: true,
     }));
     const idx = allImgs.findIndex((x) => x.url === url);
     openLB(allImgs, Math.max(0, idx));
@@ -3311,11 +3709,19 @@ $('#r-prev').onclick = () => { if (R && R.page > 1) loadReaderPage(rTok, R.page 
 $('#r-next').onclick = () => { if (R && R.page < R.total) loadReaderPage(rTok, R.page + 1); };
 $('#r-jump').onchange = (e) => { if (R) loadReaderPage(rTok, clamp(+e.target.value || 1, 1, R.total)); };
 
-/* ───────── LƯỚI THẺ ẢNH / VIDEO (GALLERY) — DỪNG QUÉT & QUÉT TIẾP ───────── */
-let gTok = 0, G = null, gTimer = null;
+/* ───────── LƯỚI THẺ ẢNH / VIDEO (GALLERY) — CHỈ ẢNH OP + DỪNG/QUÉT TIẾP + CHỐNG LAG ───────── */
+let gTok = 0, G = null, gTimer = null, gRaf = 0;
 const gal = $('#gal'), grid = $('#g-grid'), gmsg = $('#g-msg');
 seg($('#g-seg'), (v) => { if (G) { G.filter = v; update(true); } });
 const syncSave = () => $('#g-save').classList.toggle('on', !!G && isSaved(normThread(G.url)));
+
+$('#g-op-only').onclick = () => {
+  if (!G) return;
+  G.opOnly = !G.opOnly;
+  $('#g-op-only').classList.toggle('on', G.opOnly);
+  update(true);
+  toast(G.opOnly ? `Chỉ hiện ảnh/video của chủ thớt (${G.opAuthor})` : 'Đang hiện ảnh/video của tất cả');
+};
 
 function syncColPills() {
   const isMob = innerWidth <= 768;
@@ -3349,6 +3755,8 @@ function openGallery(url, title) {
   G = {
     url: targetRebased,
     title: title || '',
+    opAuthor: '',
+    opOnly: false,
     items: [],
     view: [],
     rendered: 0,
@@ -3362,6 +3770,8 @@ function openGallery(url, title) {
     resumeCtx: null,
   };
   $('#g-title').textContent = title || 'Đang tải…';
+  $('#g-op-only').hidden = true;
+  $('#g-op-only').classList.remove('on');
   grid.innerHTML = '';
   gmsg.innerHTML = '';
   setSeg($('#g-seg'), 'all');
@@ -3374,11 +3784,13 @@ function openGallery(url, title) {
   pushOv(() => {
     gTok++;
     clearTimeout(gTimer);
+    cancelAnimationFrame(gRaf);
     if (G && G.abort) G.abort.abort();
     if (prevG) {
       G = prevG;
       gal.style.zIndex = prevZ;
       $('#g-title').textContent = G.title || 'Đang tải…';
+      $('#g-op-only').classList.toggle('on', !!G.opOnly);
       syncSave();
       update(true);
     } else {
@@ -3421,6 +3833,11 @@ async function run(tok) {
           G.title = t;
           $('#g-title').textContent = t;
           addRecent(normThread(G.url), t);
+        }
+      },
+      onOpAuthor: (op) => {
+        if (tok === gTok && G && op) {
+          G.opAuthor = op;
         }
       },
       onProgress: (list, done, total) => {
@@ -3497,24 +3914,58 @@ const tileHTML = (it, k) => {
   </div>`;
 };
 
+function flushGalleryBatch(expectedTok) {
+  if (!G || expectedTok !== gTok) return;
+  const BATCH = 60;
+  const end = Math.min(G.view.length, G.rendered + BATCH);
+  if (G.rendered < end) {
+    let h = '';
+    for (let k = G.rendered; k < end; k++) h += tileHTML(G.view[k], k);
+    grid.insertAdjacentHTML('beforeend', h);
+    G.rendered = end;
+  }
+  if (G.rendered < G.view.length) {
+    gRaf = requestAnimationFrame(() => flushGalleryBatch(expectedTok));
+  }
+}
+
 function update(full) {
   if (!G) return;
   const f = G.filter;
-  G.view = G.items.filter((i) => f === 'all' || i.type === f);
-  if (full) { grid.innerHTML = ''; G.rendered = 0; }
-  if (G.rendered < G.view.length) {
-    let h = '';
-    for (let k = G.rendered; k < G.view.length; k++) h += tileHTML(G.view[k], k);
-    grid.insertAdjacentHTML('beforeend', h);
-    G.rendered = G.view.length;
+  const opLow = (G.opAuthor || '').toLowerCase();
+  G.view = G.items.filter((i) => {
+    if (f !== 'all' && i.type !== f) return false;
+    if (G.opOnly && opLow && (i.author || '').toLowerCase() !== opLow) return false;
+    return true;
+  });
+
+  // Cập nhật nút Chỉ ảnh OP kèm số lượng thực tế
+  const opBtn = $('#g-op-only');
+  if (opLow && G.items.length) {
+    const opCnt = G.items.filter((i) => (i.author || '').toLowerCase() === opLow).length;
+    opBtn.hidden = false;
+    opBtn.textContent = `👤 Chỉ OP (${opCnt})`;
+    opBtn.classList.toggle('on', !!G.opOnly);
+  } else {
+    opBtn.hidden = true;
   }
 
-  const nImg = G.items.filter((i) => i.type === 'image').length;
-  const nVid = G.items.length - nImg;
+  if (full) {
+    cancelAnimationFrame(gRaf);
+    grid.innerHTML = '';
+    G.rendered = 0;
+  }
+  if (G.rendered < G.view.length) {
+    cancelAnimationFrame(gRaf);
+    flushGalleryBatch(gTok);
+  }
+
+  const nImg = G.view.filter((i) => i.type === 'image').length;
+  const nVid = G.view.length - nImg;
   const statusSuffix = G.state === 'load' && G.total
     ? ` · đang quét ${G.done}/${G.total} trang`
     : (G.state === 'stopped' ? ` · đã dừng (${G.done}/${G.total} trang)` : (G.total ? ` · ${G.total} trang` : ''));
-  $('#g-sub').textContent = `${G.isArchived ? '📦 Lưu trữ · ' : ''}${nImg} ảnh · ${nVid} video${statusSuffix}`;
+  $('#g-sub').textContent = `${G.isArchived ? '📦 Lưu trữ · ' : ''}${G.opOnly ? 'OP · ' : ''}${nImg} ảnh · ${nVid} video${statusSuffix}`;
 
   const isScanning = G.state === 'load';
   const canResume = G.state === 'stopped' && G.done < G.total;
@@ -3526,8 +3977,11 @@ function update(full) {
   let m = '';
   if (G.state === 'cf') m = `<div class="warn"><i data-ic="alert-triangle"></i><div class="grow"><b>Cloudflare đang chặn</b><p class="muted sm">Máy chủ proxy bị yêu cầu xác thực. Dán cookie <code>cf_clearance</code> ở tab Thêm rồi thử lại.</p><button class="btn sm2" data-act="retry">Thử lại</button></div></div>`;
   else if (G.state === 'err') m = `<p class="err">${esc(G.err)}</p><div class="row gap"><button class="btn sm2" data-act="retry">Thử lại</button><button class="btn soft sm2" data-act="read">Thử mở trình đọc chữ</button></div>`;
-  else if ((G.state === 'done' || G.state === 'stopped') && !G.view.length) m = '<p class="muted" style="text-align:center;margin-top:40px">Chủ đề này chưa có ảnh/video đính kèm. Chạm nút 📄 để đọc bình luận.</p><div style="text-align:center"><button class="btn sm2" data-act="read">📄 Đọc bình luận chủ đề này</button></div>';
-  else if (G.state === 'done' && G.failed) m = `<p class="kv">${G.failed} trang tải lỗi nên có thể thiếu ảnh. <a href="#" data-act="retry" style="color:var(--brand-accent)">Quét lại</a></p>`;
+  else if ((G.state === 'done' || G.state === 'stopped') && !G.view.length) {
+    m = G.opOnly
+      ? '<p class="muted" style="text-align:center;margin-top:40px">Chủ thớt chưa đăng ảnh/video nào phù hợp bộ lọc hiện tại.</p>'
+      : '<p class="muted" style="text-align:center;margin-top:40px">Chủ đề này chưa có ảnh/video đính kèm. Chạm nút 📄 để đọc bình luận.</p><div style="text-align:center"><button class="btn sm2" data-act="read">📄 Đọc bình luận chủ đề này</button></div>';
+  } else if (G.state === 'done' && G.failed) m = `<p class="kv">${G.failed} trang tải lỗi nên có thể thiếu ảnh. <a href="#" data-act="retry" style="color:var(--brand-accent)">Quét lại</a></p>`;
   gmsg.innerHTML = m;
   hydrateIcons(gmsg);
 }
@@ -3542,7 +3996,7 @@ $('#g-back').onclick = uiBack;
 $('#g-read').onclick = () => { if (G) { const prog = getProg(G.url); openReader(G.url, G.title, prog ? prog.page : 1); } };
 $('#g-save').onclick = () => { if (G) toggleSaveThread(G.url, G.title); };
 const copyText = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast('Không sao chép được'); } };
-$('#g-copy').onclick = () => { if (!G) return; const l = G.items.filter((i) => i.type === 'image').map((i) => i.url); l.length ? copyText(l.join('\n'), `Đã sao chép ${l.length} link ảnh`) : toast('Chưa có ảnh'); };
+$('#g-copy').onclick = () => { if (!G) return; const l = G.view.filter((i) => i.type === 'image').map((i) => i.url); l.length ? copyText(l.join('\n'), `Đã sao chép ${l.length} link ảnh`) : toast('Chưa có ảnh'); };
 
 grid.addEventListener('error', (e) => {
   const img = e.target; if (img.tagName !== 'IMG' || !G) return;
@@ -3570,11 +4024,14 @@ grid.addEventListener('click', (e) => {
   if (!it) return;
   if (t.classList.contains('bad')) { t.outerHTML = tileHTML(it, k); return; }
   if (it.type === 'video') return openVideo(it.url);
-  const imgs = G.view.filter((x) => x.type === 'image');
-  openLB(imgs, imgs.indexOf(it));
+  const imgs = G.view
+    .filter((x) => x.type === 'image')
+    .map((x) => ({ ...x, threadUrl: G.url, threadTitle: G.title }));
+  const idx = imgs.findIndex((x) => x.url === it.url);
+  openLB(imgs, Math.max(0, idx));
 });
 
-/* ───────── LIGHTBOX (ZOOM CUỘN CHUỘT + PINCH + DOUBLE TAP + VUỐT XUỐNG ĐỂ ĐÓNG) ───────── */
+/* ───────── LIGHTBOX (ZOOM CUỘN CHUỘT + NHẢY TỚI BÀI VIẾT + PINCH + DOUBLE TAP + VUỐT XUỐNG ĐỂ ĐÓNG) ───────── */
 const lb = $('#lb'), lbImg = $('#lb-img'), stage = $('#lb-stage');
 const L = { list: [], i: 0, s: 1, x: 0, y: 0 };
 const applyT = (anim) => {
@@ -3609,6 +4066,14 @@ function showLB(i) {
   $('#lb-n').textContent = `${L.i + 1} / ${L.list.length}`;
   const capParts = [fileLabel(it.url, L.i, it.page), it.author ? `👤 ${it.author}` : '', it.page ? `Trang ${it.page}` : ''].filter(Boolean);
   $('#lb-cap').textContent = capParts.join(' · ');
+
+  const jumpBtn = $('#lb-jump-post');
+  const canJump = !!(it.threadUrl || G || R);
+  jumpBtn.hidden = !canJump;
+  if (canJump) {
+    $('#lb-jump-txt').textContent = it.page ? `Xem bài · Tr.${it.page}` : 'Xem bài viết';
+  }
+
   [L.i - 1, L.i + 1].forEach((j) => { if (L.list[j]) new Image().src = srcFor(L.list[j].url, ch[0]); });
 }
 
@@ -3620,6 +4085,27 @@ function openLB(list, i) {
   showLB(i);
   pushOv(() => { lb.hidden = true; lbImg.removeAttribute('src'); });
 }
+
+$('#lb-jump-post').onclick = () => {
+  const it = L.list[L.i];
+  if (!it) return;
+  const targetUrl = it.threadUrl || (G ? G.url : (R ? R.url + '/' : ''));
+  const targetTitle = it.threadTitle || (G ? G.title : (R ? R.title : ''));
+  const targetPage = it.page || 1;
+  const targetPid = it.postId || '';
+  const fromReader = !!it.fromReader;
+
+  // Đóng Lightbox trước, rồi mở hoặc cuộn thẳng tới đúng bình luận chứa ảnh
+  uiBack();
+  setTimeout(() => {
+    if (fromReader && R && !rdr.hidden) {
+      if (targetPage !== R.page) loadReaderPage(rTok, targetPage, null, targetPid);
+      else if (targetPid) scrollToPostInReader(targetPid);
+    } else if (targetUrl) {
+      openReader(targetUrl, targetTitle, targetPage, targetPid);
+    }
+  }, 60);
+};
 
 lbImg.addEventListener('error', () => {
   if (lb.hidden || !L.list[L.i]) return;
@@ -4016,6 +4502,13 @@ $('#imp-file').onchange = async (e) => {
   }
 };
 
+$('#clr-offline').onclick = async () => {
+  await offlineDB.clear();
+  updateOfflineStats().catch(() => {});
+  if (activeCat === 'offline') catPanel('offline');
+  syncReaderOfflineBtn();
+  toast('Đã xóa toàn bộ bản lưu Offline');
+};
 $('#clr-hist').onclick = () => {
   ['hist', 'recent', 'progress'].forEach((k) => store.set(k, k === 'progress' ? {} : []));
   renderHist();
