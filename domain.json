@@ -1,17 +1,20 @@
 {
   "domain": "https://xamvn.help",
   "fallbacks": [
-    "https://xamvn.com",
     "https://xamvn.team",
     "https://xamvn.blog",
     "https://xamvn.work",
+    "https://xamvn.link",
     "https://xamvn.vc",
     "https://xamvn.id",
     "https://xamvn.xyz",
     "https://xamvn.gay",
     "https://xamvn.me",
+    "https://xamvn.skin",
     "https://xamvn.sh",
     "https://xamvn.io",
-    "https://xamvn.day"
+    "https://xamvn.day",
+    "https://xamvn.net",
+    "https://xamvn.com"
   ]
 }
