@@ -123,15 +123,20 @@ module.exports = async (req, res) => {
       const isSameSite = sameSiteHost(initialHost, u.hostname);
       const isSameOriginAsPrev = !prevOrigin || prevOrigin === u.origin;
 
+      const isColdGet = hop === 0 && method === 'GET';
       const headers = {
         'user-agent': ua,
         'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
         'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-        'referer': isSameOriginAsPrev ? `${u.origin}/` : `${u.origin}/`,
+        'upgrade-insecure-requests': '1',
         'sec-fetch-dest': 'document',
         'sec-fetch-mode': 'navigate',
-        'sec-fetch-site': isSameSite ? 'same-origin' : 'cross-site',
+        'sec-fetch-site': isColdGet ? 'none' : (isSameSite ? 'same-origin' : 'cross-site'),
+        'sec-fetch-user': '?1',
       };
+      if (!isColdGet) {
+        headers.referer = isSameOriginAsPrev ? `${u.origin}/` : (isSameSite ? `${prevOrigin}/` : `${u.origin}/`);
+      }
 
       // Chỉ gửi cookie trong cùng site gốc để tránh rò rỉ phiên đăng nhập khi redirect sang miền ngoài
       if (isSameSite && Object.keys(jar).length) {

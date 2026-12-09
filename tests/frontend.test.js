@@ -104,6 +104,18 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /addEventListener\('wheel'/, 'Missing mouse wheel zoom');
   assert.match(mainScript, /buildBackupPayload/, 'Missing JSON backup export');
   assert.match(mainScript, /importBackupPayload/, 'Missing JSON backup import');
+
+  // 5. Chống tái diễn lỗi cuộn chuột desktop & lỗi tìm kiếm 0 kết quả (v2.2.1)
+  assert.match(html, /html\s*\{[^}]*overflow-x:\s*clip;/, 'html must use overflow-x: clip (not hidden) for desktop mouse wheel');
+  assert.doesNotMatch(html, /html,\s*body\s*\{[^}]*overflow-x:\s*hidden/, 'Must NOT set overflow-x: hidden on html, body together');
+  assert.doesNotMatch(html, /html,\s*body\s*\{[^}]*overscroll-behavior-y:\s*none/, 'Must NOT block wheel chaining on html, body');
+  assert.match(html, /\.g-scroll\s*\{[^}]*min-height:\s*0;/, '.g-scroll inside flex overlay must set min-height: 0');
+  const bodyLockWrites = mainScript.match(/document\.body\.style\.overflow\s*=/g) || [];
+  assert.equal(bodyLockWrites.length, 1, 'document.body.style.overflow should only be mutated inside syncBodyLock()');
+  assert.match(mainScript, /const syncBodyLock =/, 'Missing syncBodyLock helper');
+  assert.doesNotMatch(mainScript, /cdx\/search\/cdx\?url=[^`'"]+\/threads\/\*[^&`'"]+\*/, 'Invalid Wayback CDX middle wildcard /threads/*word*');
+  assert.doesNotMatch(mainScript, /fastLatest=true/, 'Wayback CDX fastLatest=true breaks matchType=prefix queries');
+  assert.doesNotMatch(mainScript, /\(site:xamvn\.[^)]+OR\s+site:xamvn\./, 'Parenthesized multi-OR site: chain breaks Yahoo/DDG/Brave');
 });
 
 test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietnamese whole-word matching', () => {
@@ -127,6 +139,10 @@ test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietname
   assert.notEqual(unpadded.length % 4, 0, 'Test URL should have unpadded base64url length');
   assert.equal(
     sandbox.decodeSearchRedirectUrl(`https://www.bing.com/ck/a?!&&p=123&u=a1${unpadded}&ntb=1`),
+    targetUrl,
+  );
+  assert.equal(
+    sandbox.decodeSearchRedirectUrl(`https://www.bing.com/ck/a?u=a1${encodeURIComponent(unpadded + '==')}`),
     targetUrl,
   );
 
