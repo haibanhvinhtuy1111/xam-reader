@@ -7,11 +7,11 @@ try {
 } catch {}
 
 const HARDCODED_FALLBACKS = [
-  'https://xamvn.com',
-  'https://xamvn.work',
   'https://xamvn.help',
+  'https://xamvn.com',
   'https://xamvn.team',
   'https://xamvn.blog',
+  'https://xamvn.work',
   'https://xamvn.vc',
   'https://xamvn.id',
   'https://xamvn.xyz',

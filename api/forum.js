@@ -10,10 +10,11 @@ const DEFAULT_MIRRORS = [...new Set([
   ...(process.env.XAMVN_DOMAINS ? String(process.env.XAMVN_DOMAINS).split(/[,\s]+/).filter(Boolean) : []),
   staticDomainCfg.domain,
   ...(Array.isArray(staticDomainCfg.fallbacks) ? staticDomainCfg.fallbacks : []),
-  'https://xamvn.com',
-  'https://xamvn.work',
   'https://xamvn.help',
+  'https://xamvn.com',
   'https://xamvn.team',
+  'https://xamvn.blog',
+  'https://xamvn.work',
   'https://xamvn.id',
   'https://xamvn.vc',
 ].filter(Boolean))];

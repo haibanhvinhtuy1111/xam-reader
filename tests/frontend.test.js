@@ -130,9 +130,16 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.match(mainScript, /const isXamThreadPath =/, 'Missing dual-route thread URL matcher');
   assert.match(mainScript, /function syncForumBoxesFromHtml/, 'Missing automatic homepage forum box sync');
   assert.match(mainScript, /xamvn\.com\/r\//, 'Missing xamvn.com /r/ Wayback archive search');
+
+  // 7. Google Search nhúng (CMTV/[XB]) + JSONP trình duyệt + widget chính thức + quét box 2 đợt (v2.4)
+  assert.match(mainScript, /function extractGoogleCseCx/, 'Missing extractGoogleCseCx helper');
+  assert.match(mainScript, /function parseGoogleCseConfig/, 'Missing parseGoogleCseConfig helper');
+  assert.match(mainScript, /function fetchGoogleCseJsonp/, 'Missing client-side Google CSE JSONP fetcher');
+  assert.match(mainScript, /async function runBrowserGcseWidget/, 'Missing official browser GCSE widget runtime');
+  assert.match(mainScript, /includeWidgets:\s*true/, 'Missing homepage widget parsing in box scan');
 });
 
-test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietnamese whole-word matching', () => {
+test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, Vietnamese whole-word matching, and Google CSE parsers', () => {
   const html = read('index.html');
   const extractFn = (name) => {
     const m = html.match(new RegExp(`function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`));
@@ -143,7 +150,16 @@ test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietname
   const sandbox = { atob: global.atob };
   vm.createContext(sandbox);
   vm.runInContext(
-    `${extractFn('decodeSearchRedirectUrl')}\n${extractFn('normalizeViSearch')}\n${extractFn('hasWholeWord')}`,
+    [
+      'decodeSearchRedirectUrl',
+      'normalizeViSearch',
+      'hasWholeWord',
+      'extractGoogleCseCx',
+      'parseGoogleCseConfig',
+      'parseGoogleCseJsonp',
+      'cleanSearchTitle',
+      'slugToTitle',
+    ].map(extractFn).join('\n'),
     sandbox,
   );
 
@@ -180,4 +196,45 @@ test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietname
   assert.equal(sandbox.hasWholeWord(realTitle, 'hai'), true);
   assert.equal(sandbox.hasWholeWord(realTitle, 'sapa'), true);
   assert.equal(sandbox.hasWholeWord(realTitle, 'hai sapa'), true);
+
+  // Google CSE cx extraction: CMTV/XF2A-GoogleSearch exact template (var cx = "..."; gcse.src = '...cse.js?cx=' + cx;)
+  const cmtvHtml = `<script>(function(){ var cx = "012345678901234567890:abcdefghijk"; var gcse = document.createElement('script'); gcse.src = 'https://cse.google.com/cse.js?cx=' + cx; })();</script>`;
+  assert.equal(sandbox.extractGoogleCseCx(cmtvHtml), '012345678901234567890:abcdefghijk');
+  assert.equal(
+    sandbox.extractGoogleCseCx('<script async src="https://cse.google.com/cse.js?cx=a1b2c3d4e5f678901"></script>'),
+    'a1b2c3d4e5f678901',
+  );
+  assert.equal(
+    sandbox.extractGoogleCseCx('{"cx":"partner-pub-8993703457585266:4862972284"}'),
+    'partner-pub-8993703457585266:4862972284',
+  );
+  assert.equal(sandbox.extractGoogleCseCx('<div data-cx="b7f1234567890abcd"></div>'), 'b7f1234567890abcd');
+
+  // parseGoogleCseConfig & parseGoogleCseJsonp
+  const mockCseJs = `(function(){google.search.cse.api({"cse_token":"AEXjvh:1780352662","cselibVersion":"2e704d61e1b5a4d1","exp":["cc","apo"]});})();`;
+  assert.deepEqual({ ...sandbox.parseGoogleCseConfig(mockCseJs) }, {
+    tok: 'AEXjvh:1780352662',
+    ver: '2e704d61e1b5a4d1',
+    exp: 'cc,apo',
+  });
+  const parsedJsonp = sandbox.parseGoogleCseJsonp('/*O_o*/\ncb({"results":[{"unescapedUrl":"https://xamvn.help/threads/319370/"}]});');
+  assert.equal(parsedJsonp.results[0].unescapedUrl, 'https://xamvn.help/threads/319370/');
+
+  // cleanSearchTitle: breadcrumb dính liền chữ hoa + hậu tố "Xamvn - Cộng Đồng Xe Ôm" + Page N
+  assert.equal(
+    sandbox.cleanSearchTitle('xamvn.com - r - thang-nao-co-info-em-phuong-linh-nayCó hình - Thằng nào có info em phương linh này không ?'),
+    'Có hình - Thằng nào có info em phương linh này không ?',
+  );
+  assert.equal(
+    sandbox.cleanSearchTitle('Có video - Cảnh nóng Rima Thanh Vy | Xamvn - Cộng Đồng Xe Ôm'),
+    'Có video - Cảnh nóng Rima Thanh Vy',
+  );
+  assert.equal(
+    sandbox.cleanSearchTitle('Có ảnh - Tú Anh Gymer nè ae ơi | Page 5 - Xamvn'),
+    'Có ảnh - Tú Anh Gymer nè ae ơi',
+  );
+
+  // slugToTitle: numeric-only thread IDs on xamvn.help
+  assert.equal(sandbox.slugToTitle('319370'), 'Chủ đề #319370');
+  assert.equal(sandbox.slugToTitle('hai-sapa-tv.12345'), 'Hai Sapa Tv');
 });
