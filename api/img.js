@@ -1,88 +1,165 @@
 const { Readable } = require('stream');
-const { UA, assertPublic, authorized } = require('./_lib');
+const {
+  UA,
+  HttpError,
+  assertPublic,
+  authorized,
+  safeReferer,
+  createAbortGuard,
+} = require('./_lib');
 
-/** GET /api/img?url=...&ref=https://domain/&k=KEY — tải ảnh/video kèm Referer của diễn đàn, hỗ trợ Range. */
+const MAX_HOPS = 5;
+const SAFE_RANGE_RE = /^bytes=\d*-\d*(,\s*\d*-\d*)*$/i;
+const SAFE_MEDIA_CT_RE = /^(image|video|audio)\//i;
+
+/**
+ * GET / HEAD /api/img?url=...&ref=https://domain/&k=KEY
+ * Tải ảnh/video/audio kèm Referer hợp lệ của diễn đàn, hỗ trợ Range, bảo vệ SSRF & Cache an toàn.
+ */
 module.exports = async (req, res) => {
-  const { url, ref, k } = req.query || {};
-  if (!authorized(k)) return res.status(401).end('Sai khóa truy cập');
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(405).end('Chỉ hỗ trợ GET/HEAD');
+  }
 
-  // 1. Quản lý hủy luồng (AbortController) để tiết kiệm băng thông Vercel
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(new Error('Timeout')), 25000);
-  
-  // NÂNG CẤP: Khi người dùng đóng tab hoặc lướt qua ảnh/video, lập tức ngắt tải từ server gốc
-  req.on('close', () => {
-    clearTimeout(timeoutId);
-    controller.abort(); 
-  });
+  const { url, ref, k } = req.query || {};
+  const providedKey = k || (req.headers && req.headers['x-key']);
+  if (!authorized(providedKey)) {
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(401).end('Sai khóa truy cập');
+  }
+
+  // Vá lỗi req.on('close') trên Node 18+/22+: theo dõi res.on('close') với !res.writableEnded
+  const guard = createAbortGuard(res, 25000);
 
   try {
-    let cur = String(url || '');
-    let r;
-    for (let hop = 0; hop < 5; hop++) {
+    let cur = String(url || '').trim();
+    if (!cur) throw new HttpError(400, 'Thiếu tham số url');
+
+    let r = null;
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
       const u = await assertPublic(cur);
       const headers = {
         'user-agent': UA,
         'accept': 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8',
-        'referer': String(ref || u.origin + '/'),
+        'referer': safeReferer(ref, u.origin + '/'),
       };
-      // Giữ nguyên Range để Safari/iOS có thể tua video
-      if (req.headers.range) headers.range = req.headers.range;
 
-      r = await fetch(u, { 
-        headers, 
-        redirect: 'manual', 
-        signal: controller.signal // Truyền tín hiệu hủy luồng vào đây
+      // Chỉ chuyển tiếp header Range đúng chuẩn để Safari/iOS tua video mượt mà
+      const reqRange = req.headers && req.headers.range;
+      if (typeof reqRange === 'string' && SAFE_RANGE_RE.test(reqRange.trim())) {
+        headers.range = reqRange.trim();
+      }
+
+      r = await fetch(u, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers,
+        redirect: 'manual',
+        signal: guard.signal,
       });
 
       const loc = r.headers.get('location');
-      if (loc && r.status >= 300 && r.status < 400) { 
-        try { await r.body?.cancel(); } catch {} 
-        cur = new URL(loc, u).href; 
-        r = null; 
-        continue; 
+      if (loc && r.status >= 300 && r.status < 400) {
+        try { await r.body?.cancel(); } catch {}
+        try { cur = new URL(loc, u).href; } catch { throw new HttpError(502, 'Địa chỉ chuyển hướng không hợp lệ'); }
+        r = null;
+        continue;
       }
       break;
     }
-    
-    clearTimeout(timeoutId);
-    if (!r) throw new Error('Quá nhiều lần chuyển hướng');
+
+    guard.clearTimer();
+    if (!r) throw new HttpError(502, 'Quá nhiều lần chuyển hướng');
+
+    // Không bao giờ cache lỗi từ server gốc (tránh cache poisoning 404/403/5xx trên CDN)
+    if (r.status >= 400) {
+      try { await r.body?.cancel(); } catch {}
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(r.status).end(`Nguồn ảnh trả về HTTP ${r.status}`);
+    }
 
     const ct = r.headers.get('content-type') || '';
-    // Mở rộng thêm audio/ đề phòng có voice đính kèm
-    if (!/^(image|video|audio)\//i.test(ct) && !/octet-stream/i.test(ct)) { 
-      try { await r.body?.cancel(); } catch {} 
-      return res.status(415).end('Định dạng không được hỗ trợ'); 
+    if (!SAFE_MEDIA_CT_RE.test(ct) && !/application\/octet-stream/i.test(ct)) {
+      try { await r.body?.cancel(); } catch {}
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(415).end('Định dạng không được hỗ trợ');
     }
 
     res.status(r.status);
-    // Bổ sung content-disposition để giữ tên file nếu user ấn tải xuống
     const pass = ['content-type', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'content-disposition'];
     if (!r.headers.get('content-encoding')) pass.push('content-length');
-    
-    pass.forEach((h) => { 
-      const v = r.headers.get(h); 
-      if (v) res.setHeader(h, v); 
+    for (const h of pass) {
+      const v = r.headers.get(h);
+      if (v) res.setHeader(h, v);
+    }
+
+    // Thiết lập Cache-Control chuẩn theo mã trạng thái và trạng thái ACCESS_KEY
+    res.setHeader('Vary', 'Range');
+    if (r.status === 206) {
+      // Partial Content (Range) không được cache công khai immutable trên CDN
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+    } else if (r.status === 200) {
+      res.setHeader(
+        'Cache-Control',
+        process.env.ACCESS_KEY
+          ? 'private, max-age=86400'
+          : 'public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400',
+      );
+    } else {
+      res.setHeader('Cache-Control', 'no-store');
+    }
+
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+
+    if (req.method === 'HEAD' || !r.body) {
+      try { await r.body?.cancel(); } catch {}
+      return res.end();
+    }
+
+    // Đợi luồng stream hoàn tất trước khi thoát hàm serverless để tránh cắt cụt ảnh/video lớn
+    const stream = Readable.fromWeb(r.body);
+    guard.onClientAbort(() => {
+      try { stream.destroy(); } catch {}
     });
 
-    // NÂNG CẤP: Đẩy thời gian cache lên 1 năm (immutable) vì ảnh trên forum gần như không bao giờ đổi nội dung
-    res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox"); // chặn SVG chạy script
-    
-    if (!r.body) return res.end();
-    
-    // NÂNG CẤP: Stream an toàn hơn, tránh crash Node.js `ERR_HTTP_HEADERS_SENT` khi lỗi bất ngờ
-    const stream = Readable.fromWeb(r.body);
-    stream.on('error', () => {
-      if (!res.headersSent) res.status(500);
-      res.end();
+    await new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+
+      stream.on('error', () => {
+        if (!res.headersSent) res.status(502);
+        if (!res.writableEnded) res.end();
+        done();
+      });
+      res.on('finish', done);
+      res.on('close', done);
+      res.on('error', () => {
+        try { stream.destroy(); } catch {}
+        done();
+      });
+
+      stream.pipe(res);
     });
-    stream.pipe(res);
-    
   } catch (e) {
-    clearTimeout(timeoutId);
-    if (e.name === 'AbortError') return res.end(); // Im lặng kết thúc nếu do user đóng kết nối, tránh tràn log
-    if (!res.headersSent) res.status(502).end(String((e && e.message) || e));
+    if (guard.isClientClosed() || res.writableEnded) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
+    if (!res.headersSent) {
+      res.setHeader('Cache-Control', 'no-store');
+      if (guard.isTimedOut() || (e && e.message === 'Timeout')) {
+        return res.status(504).end('Hết thời gian chờ khi tải media');
+      }
+      const status = (e && Number.isInteger(e.statusCode)) ? e.statusCode : 502;
+      return res.status(status).end(String((e && e.message) || e || 'Lỗi tải media'));
+    }
+    if (!res.writableEnded) res.end();
+  } finally {
+    guard.cleanup();
   }
 };

@@ -1,5 +1,6 @@
 App.tsx
 src
+components
 app.json
 babel.config.js
 metro.config.js
@@ -8,4 +9,12 @@ tsconfig.json
 eas.json
 global.css
 nativewind-env.d.ts
+domain.example.json
+README.md
+tests
 .github
+ios
+android
+.expo
+*.ipa
+.DS_Store
