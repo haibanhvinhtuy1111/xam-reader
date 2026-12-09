@@ -456,4 +456,104 @@ test('api/forum parses nested XenForo 2 HTML accurately without cheerio and vali
   } finally {
     global.fetch = origFetch;
   }
+
+  // Hỗ trợ thêm cấu trúc link bài viết /r/<slug>.<id>/ của xamvn.com
+  const xamComHtml = `
+    <div class="structItem structItem--thread" data-author="Xammer1">
+      <div class="structItem-title">
+        <a href="/box/tro-chuyen-linh-tinhtm.17/?prefix_id=5" class="labelLink"><span class="label">Tin tức</span></a>
+        <a href="/r/bai-viet-tren-xamvn-com.2679978/">Bài viết trên Xamvn.com</a>
+      </div>
+      <div class="structItem-cell--meta"><dl><dd>33</dd></dl><dl><dd>2.1K</dd></dl></div>
+    </div>
+  `;
+  const parsedCom = forumHandler._parseForumHtml(xamComHtml, 'https://xamvn.com');
+  assert.equal(parsedCom.threads.length, 1);
+  assert.equal(parsedCom.threads[0].id, 'bai-viet-tren-xamvn-com.2679978');
+  assert.equal(parsedCom.threads[0].url, 'https://xamvn.com/r/bai-viet-tren-xamvn-com.2679978/');
+  assert.equal(parsedCom.threads[0].prefix, 'Tin tức');
+});
+
+// ══════════ 5. TEST api/resolve-domain.js ══════════
+
+test('api/resolve-domain verifies XenForo HTML, rejects parked domains, follows redirects, and discovers new TLDs', async () => {
+  const resolveHandler = require('../api/resolve-domain');
+
+  // 1. Phân loại HTML chuẩn xác
+  const xamComRes = resolveHandler._classifyForumHtml(
+    '<html><head><title>© XAMVN.COM</title><link rel="canonical" href="https://xamvn.com/"></head><body data-template="forum_list"><div class="p-body-main" data-xf-init="x"><a href="/box/tro-chuyen.17/">Box</a><a href="/r/test-post.2679978/">Thread</a></div></body></html>',
+    200,
+    'https://xamvn.com/',
+  );
+  assert.equal(xamComRes.status, 'ok');
+  assert.equal(xamComRes.threadRoute, '/r/');
+  assert.equal(xamComRes.forumRoute, '/box/');
+  assert.equal(xamComRes.canonicalOrigin, 'https://xamvn.com');
+
+  const xamHelpRes = resolveHandler._classifyForumHtml(
+    '<html><head><title>Xamvn - Cộng Đồng Xe Ôm</title></head><body><div class="p-body-main" data-csrf="tok"><a href="/forums/2/">Box</a><a href="/threads/88881/">Thread</a></div></body></html>',
+    200,
+    'https://xamvn.help/',
+  );
+  assert.equal(xamHelpRes.status, 'ok');
+  assert.equal(xamHelpRes.threadRoute, '/threads/');
+  assert.equal(xamHelpRes.forumRoute, '/forums/');
+
+  const parkedRes = resolveHandler._classifyForumHtml(
+    '<html><head><title>Domain for sale</title></head><body>Buy this domain today!</body></html>',
+    200,
+    'https://1.1.1.1/',
+  );
+  assert.equal(parkedRes.status, 'parked');
+
+  const cfRes = resolveHandler._classifyForumHtml(
+    '<html><head><title>Just a moment...</title></head><body>cf-chl</body></html>',
+    403,
+    'https://1.1.1.1/',
+  );
+  assert.equal(cfRes.status, 'cf');
+
+  // 2. Trích xuất tên miền mới từ kết quả tìm kiếm (cả raw lẫn percent-encoded)
+  const discovered = resolveHandler._extractDiscoveredDomains(
+    '<a href="https://xamvn.newtld/threads/123/">A</a><a href="/l/?uddg=https%3A%2F%2Fxamvn.com%2Fr%2F999%2F">B</a>',
+    new Set(['https://xamvn.com']),
+  );
+  assert.deepEqual(discovered, ['https://xamvn.newtld']);
+
+  // 3. Handler chọn domain sống, bỏ qua parked & SSRF, theo dõi redirect 301
+  const origFetch = global.fetch;
+  global.fetch = async (urlObj) => {
+    const u = String(urlObj);
+    if (u.startsWith('https://1.1.1.1/')) {
+      return makeResponse({ status: 200, body: '<html><title>Parked</title><body>Domain parked</body></html>' });
+    }
+    if (u.startsWith('https://8.8.8.8/')) {
+      return makeResponse({ status: 301, headers: { location: 'https://9.9.9.9/' } });
+    }
+    if (u.startsWith('https://9.9.9.9/')) {
+      return makeResponse({
+        status: 200,
+        body: '<html><title>Xamvn Live</title><body data-xf-init="a"><div class="p-body-main"><a href="/forums/2/">Box</a><a href="/threads/99/">T</a></div></body></html>',
+      });
+    }
+    return makeResponse({ status: 503, body: 'Down' });
+  };
+
+  try {
+    const { req, res } = createMockReqRes({
+      method: 'GET',
+      query: { candidates: 'https://127.0.0.1,https://1.1.1.1,https://8.8.8.8', discover: '0' },
+    });
+    await resolveHandler(req, res);
+    assert.equal(res.statusCode, 200);
+    const out = res.getJson();
+    assert.equal(out.best, 'https://9.9.9.9');
+    assert.equal(out.bestStatus, 'ok');
+    const parkedItem = out.results.find((r) => r.input === 'https://1.1.1.1');
+    assert.equal(parkedItem.status, 'parked');
+    const ssrfItem = out.results.find((r) => r.input === 'https://127.0.0.1');
+    assert.equal(ssrfItem.status, 'down');
+  } finally {
+    global.fetch = origFetch;
+  }
 });

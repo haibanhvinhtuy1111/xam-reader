@@ -774,6 +774,18 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
 .chk-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13.5px; color: var(--muted); cursor: pointer; }
 .chk-row input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--brand); flex: none; }
 .ver-foot { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0 12px; opacity: .8; }
+.dom-list { display: flex; flex-direction: column; gap: 7px; margin-top: 12px; }
+.dom-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 10px 12px; border-radius: 14px; background: var(--input);
+  border: 1.5px solid transparent; transition: border-color .15s ease, background-color .15s ease;
+}
+.dom-item.cur { border-color: var(--brand-accent); background: var(--soft); }
+.dom-item.dead { opacity: .55; }
+.dom-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); }
+.dom-dot.ok { background: #16A34A; box-shadow: 0 0 0 3px rgba(22, 163, 74, .18); }
+.dom-dot.cf { background: #D97706; box-shadow: 0 0 0 3px rgba(217, 119, 6, .18); }
+.dom-dot.dead { background: #DC2626; }
 
 @media (max-width: 768px) {
   .screen { padding: calc(var(--sat) + 10px) 12px calc(var(--barb) + 18px); }
@@ -966,14 +978,18 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   </div>
 
   <div class="card">
-    <div class="row gap"><i data-ic="globe"></i><b>Tên miền diễn đàn</b></div>
-    <input type="url" id="set-domain" autocapitalize="none" autocorrect="off">
+    <div class="row gap"><i data-ic="globe"></i><b>Tên miền diễn đàn (Tự dò domain mới)</b></div>
+    <input type="url" id="set-domain" autocapitalize="none" autocorrect="off" placeholder="https://xamvn.com">
     <p class="kv" id="dom-note"></p>
-    <button class="btn" id="dom-save">Lưu domain</button>
-    <label class="f">File cấu hình domain tự động (GitHub Raw)
-      <input type="url" id="set-remote" placeholder="https://raw.githubusercontent.com/.../domain.json" autocapitalize="none"></label>
-    <p class="kv">Nội dung file: <code>{"domain":"https://xamvn.xyz","fallbacks":["https://xamvn.com"]}</code></p>
-    <button class="btn soft" id="dom-sync">Cập nhật domain ngay</button>
+    <div class="row gap" style="margin-top:12px">
+      <button class="btn" id="dom-save" style="margin:0;flex:1">Lưu domain</button>
+      <button class="btn soft" id="dom-auto" style="margin:0;flex:1.25"><i data-ic="refresh" data-s="16"></i> Quét domain sống</button>
+    </div>
+    <div class="dom-list" id="dom-scan-list" hidden></div>
+    <label class="f">File cấu hình domain tự động (mặc định <code>/domain.json</code> hoặc GitHub Raw)
+      <input type="text" id="set-remote" placeholder="/domain.json" autocapitalize="none" autocorrect="off"></label>
+    <p class="kv">Nội dung file: <code>{"domain":"https://xamvn.com","fallbacks":["https://xamvn.work","https://xamvn.help"]}</code></p>
+    <button class="btn soft" id="dom-sync">Đồng bộ từ file cấu hình</button>
   </div>
 
   <div class="card">
@@ -1026,7 +1042,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
-  <p class="ver-foot">Xam Reader v2.2.1 · PWA tối ưu cho di động &amp; máy tính</p>
+  <p class="ver-foot">Xam Reader v2.3 · Tự động dò domain &amp; tối ưu đa thiết bị</p>
 </section>
 </main>
 
@@ -1272,13 +1288,29 @@ const offlineDB = (() => {
   };
 })();
 
-const DEFAULT_DOMAIN = 'https://xamvn.work';
+const DEFAULT_DOMAIN = 'https://xamvn.com';
+const BUILTIN_MIRRORS = [
+  'https://xamvn.com',
+  'https://xamvn.work',
+  'https://xamvn.help',
+  'https://xamvn.team',
+  'https://xamvn.blog',
+  'https://xamvn.vc',
+  'https://xamvn.id',
+  'https://xamvn.xyz',
+  'https://xamvn.gay',
+  'https://xamvn.me',
+  'https://xamvn.sh',
+  'https://xamvn.io',
+  'https://xamvn.day',
+];
 const defaultCols = innerWidth > 900 ? 5 : (innerWidth > 600 ? 3 : 2);
 const cfg = {
   domain: store.get('domain', DEFAULT_DOMAIN),
   manual: store.get('manual', false),
-  remote: store.get('remote', ''),
-  fallbacks: store.get('fallbacks', []),
+  remote: store.get('remote', '/domain.json'),
+  fallbacks: store.get('fallbacks', BUILTIN_MIRRORS),
+  threadRoute: store.get('threadRoute', '/threads/'),
   proxy: store.get('proxy', '/api/proxy'),
   key: store.get('key', ''),
   cookie: store.get('cookie', ''),
@@ -1330,7 +1362,7 @@ function syncCollapseUi() {
   if ($('#r-toggle-bq')) $('#r-toggle-bq').textContent = `Thu gọn trích dẫn: ${cfg.collapseQuotes ? 'Bật' : 'Tắt'}`;
 }
 
-/* ───────── TIỆN ÍCH URL, TIẾN ĐỘ & COOKIE ───────── */
+/* ───────── TIỆN ÍCH URL, DUAL-ROUTE (/threads/ + /r/ + /box/), TIẾN ĐỘ & COOKIE ───────── */
 const hostOf = (u) => String(u).replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
 const originOf = (u) => (String(u).match(/^https?:\/\/[^/]+/i) || [''])[0];
 const isXamUrl = (u) => {
@@ -1338,6 +1370,11 @@ const isXamUrl = (u) => {
   return !h || h === hostOf(cfg.domain).toLowerCase() || /(^|\.)(xamvn|xamvl)\./i.test(h);
 };
 const isPostOrGotoUrl = (u) => /\/(posts\/\d+|goto\/post)/i.test(String(u || ''));
+const isXamThreadPath = (u) => /\/(threads\/(?:[^/?#]*\.)?\d+|posts\/\d+|r\/(?:[^/?#]*\.)?\d{4,})(?:\/|$|\?|#)/i.test(String(u || ''));
+const isXenForoHtml = (html) => {
+  const h = String(html || '');
+  return /data-xf-init=|XF\.config\s*=|name="_xfToken"|data-csrf="|class="[^"]*\b(?:p-body-main|node--forum|structItem--thread|p-navgroup|message--post)\b/i.test(h);
+};
 const extractPostId = (u) => {
   const s = String(u || '');
   const m = s.match(/\/posts\/(\d+)/i) || s.match(/[?&]id=(\d+)/i) || s.match(/#post-(\d+)/i);
@@ -1346,16 +1383,20 @@ const extractPostId = (u) => {
 
 const normThread = (u) => {
   const s = String(u).split('#')[0];
-  const m = s.match(/^(https?:\/\/[^/]+\/threads\/[^/?#]+)/i);
+  const m = s.match(/^(https?:\/\/[^/]+\/threads\/[^/?#]+)/i)
+    || s.match(/^(https?:\/\/[^/]+\/r\/(?:[^/?#]*\.)?\d{4,})/i);
   return m ? m[1].replace(/\/+$/, '') + '/' : s;
 };
 const threadKey = (u) => {
-  const mId = String(u).match(/\/threads\/(?:[^/?#]*\.)?(\d+)/i);
+  const s = String(u || '');
+  const mId = s.match(/\/threads\/(?:[^/?#]*\.)?(\d+)/i);
   if (mId) return 'tid_' + mId[1];
-  const mPost = String(u).match(/\/posts\/(\d+)/i);
+  const mR = s.match(/\/r\/(?:[^/?#]*\.)?(\d{4,})(?:\/|$|\?|#)/i);
+  if (mR) return 'r_' + mR[1];
+  const mPost = s.match(/\/posts\/(\d+)/i);
   if (mPost) return 'pid_' + mPost[1];
-  const m = String(u).match(/\/threads\/([^/?#]+)/i);
-  return m ? m[1].toLowerCase() : normThread(u);
+  const m = s.match(/\/(?:threads|r)\/([^/?#]+)/i);
+  return m ? m[1].toLowerCase() : normThread(s);
 };
 const abs = (raw, base) => {
   if (!raw) return null;
@@ -1369,7 +1410,13 @@ const normDomain = (s) => { s = (s || '').trim(); if (!s) return null; if (!/^ht
 const rebase = (u) => {
   const o = originOf(u);
   if (!o) return u;
-  if (isXamUrl(u) && o.toLowerCase() !== cfg.domain.toLowerCase() && /\/(threads|posts|goto|r|forums|tags|search)\//i.test(u)) {
+  const lowO = o.toLowerCase();
+  const curO = cfg.domain.toLowerCase();
+  if (lowO === curO) return u;
+  // Giữ nguyên origin xamvn.com cho link bài viết dạng /r/<id> khi domain hiện tại dùng /threads/ (hai hệ cơ sở dữ liệu khác nhau)
+  const isRThread = /\/r\/(?:[^/?#]*\.)?\d{4,}(?:\/|$|\?|#)/i.test(u);
+  if (isRThread && cfg.threadRoute !== '/r/' && hostOf(lowO) === 'xamvn.com') return u;
+  if (isXamUrl(u) && /\/(threads|posts|goto|r|forums|box|tags|search)\//i.test(u)) {
     return cfg.domain + u.slice(o.length);
   }
   return u;
@@ -1536,25 +1583,31 @@ async function fx(url, { method = 'GET', body, contentType, allowErrorStatus = f
   return { html: j.html || '', url: j.url || url, status: j.status || 200 };
 }
 
-/* ───────── TẢI CHỦ ĐỀ + XỬ LÝ /posts/ REDIRECT + WAYBACK SONG SONG ───────── */
+/* ───────── TẢI CHỦ ĐỀ + DUAL-ROUTE (/threads/ & /r/) + /posts/ REDIRECT + WAYBACK SONG SONG ───────── */
 async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, signal = null) {
   const rawInput = String(targetUrl || '').trim();
   const targetPostId = extractPostId(rawInput);
   const isPostLink = isPostOrGotoUrl(rawInput);
 
-  let cleanTarget = rebase(rawInput.split('#')[0]);
-  if (!isPostLink) {
-    if (/\/threads\/[^/?#]+$/i.test(cleanTarget)) cleanTarget += '/';
-    if (page > 1 && !/\/page-\d+/i.test(cleanTarget)) {
-      cleanTarget = cleanTarget.replace(/\/+$/, '') + `/page-${page}`;
+  const formatPaged = (u) => {
+    let outU = u.split('#')[0];
+    if (!isPostLink) {
+      if (/\/(?:threads|r)\/[^/?#]+$/i.test(outU)) outU += '/';
+      if (page > 1 && !/\/page-\d+/i.test(outU)) {
+        outU = outU.replace(/\/+$/, '') + `/page-${page}`;
+      }
+    } else if (/\/posts\/\d+$/i.test(outU)) {
+      outU += '/';
     }
-  } else if (/\/posts\/\d+$/i.test(cleanTarget)) {
-    cleanTarget += '/';
-  }
+    return outU;
+  };
+
+  const cleanTarget = formatPaged(rebase(rawInput));
+  const rawPaged = /^https?:\/\//i.test(rawInput) ? formatPaged(rawInput) : cleanTarget;
 
   const wrapResult = (res, isArchived = false) => {
     const finalUrl = res.url || cleanTarget;
-    const hasThread = /\/threads\/[^/?#]+/i.test(finalUrl);
+    const hasThread = /\/(?:threads|r)\/[^/?#]+/i.test(finalUrl);
     const canonicalRoot = hasThread
       ? normThread(rebase(finalUrl)).replace(/\/+$/, '')
       : normThread(cleanTarget).replace(/\/+$/, '');
@@ -1570,37 +1623,51 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
     };
   };
 
-  // 1. Thử tải trực tiếp từ diễn đàn hiện tại (hỗ trợ cả redirect từ /posts/12345/ -> /threads/.../page-N)
+  // 1. Thử tải trực tiếp từ diễn đàn hiện tại (hỗ trợ cả /threads/, /r/ và redirect từ /posts/12345/)
   const directRes = await fx(cleanTarget, { allowErrorStatus: true, signal });
   if (directRes.status < 400 && (directRes.html.includes('message--post') || directRes.html.includes('message-body'))) {
     return wrapResult(directRes, false);
   }
   if (signal && signal.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'ABORT' });
 
+  // 1b. Nếu link gốc thuộc domain Xamvn khác (VD: xamvn.com/r/... vs xamvn.help/threads/...) -> thử mở thẳng domain gốc
+  if (rawPaged !== cleanTarget && isXamUrl(rawPaged)) {
+    try {
+      const origRes = await fx(rawPaged, { allowErrorStatus: true, timeoutMs: 8500, signal });
+      if (origRes.status < 400 && (origRes.html.includes('message--post') || origRes.html.includes('message-body'))) {
+        return wrapResult(origRes, false);
+      }
+    } catch (e) {
+      if (isAbortErr(e)) throw e;
+    }
+  }
+
   // 2. Nếu lỗi 404 do slug cũ hoặc URL cụt, thử truy cập trực tiếp bằng ID số
-  const mSlug = cleanTarget.match(/\/threads\/([^/?#]+)/i);
-  const slug = mSlug ? mSlug[1] : '';
+  const mSlug = cleanTarget.match(/\/(threads|r)\/([^/?#]+)/i);
+  const routePrefix = mSlug ? mSlug[1].toLowerCase() : 'threads';
+  const slug = mSlug ? mSlug[2] : '';
   const mId = slug.match(/\.(\d+)$/) || slug.match(/^(\d+)$/);
   const threadId = mId ? mId[1] : '';
+  const targetOrigin = originOf(cleanTarget) || cfg.domain;
 
-  if (threadId && !/\/threads\/\d+\/$/i.test(cleanTarget)) {
-    const shortIdUrl = `${cfg.domain}/threads/${threadId}/${page > 1 ? 'page-' + page : ''}`;
+  if (threadId && !new RegExp(`\\/${routePrefix}\\/\\d+\\/$`, 'i').test(cleanTarget)) {
+    const shortIdUrl = `${targetOrigin}/${routePrefix}/${threadId}/${page > 1 ? 'page-' + page : ''}`;
     const shortRes = await fx(shortIdUrl, { allowErrorStatus: true, timeoutMs: 8000, signal });
     if (shortRes.status < 400 && (shortRes.html.includes('message--post') || shortRes.html.includes('message-body'))) {
       return wrapResult(shortRes, false);
     }
   }
 
-  // 3. Khôi phục từ Wayback Machine SONG SONG trên toàn bộ 7 tên miền cũ (dùng đúng cú pháp prefix CDX)
+  // 3. Khôi phục từ Wayback Machine SONG SONG trên toàn bộ tên miền cũ (hỗ trợ cả /threads/* lẫn xamvn.com/r/*)
   if ((slug || threadId) && !(signal && signal.aborted)) {
-    const archiveDomains = ['xamvn.com', 'xamvn.vc', 'xamvn.work', 'xamvn.id', 'xamvn.gay', 'xamvn.xyz', 'xamvn.me'];
-    const cdxQuerySuffix = threadId
-      ? `url={DOM}/threads/*&output=json&fl=timestamp,original&filter=statuscode:200&filter=${encodeURIComponent(`original:.*(?:\\.|/)${threadId}(?:/|$)`)}&collapse=urlkey&limit=5`
-      : `url={DOM}/threads/${encodeURIComponent(slug.slice(0, 35))}*&output=json&fl=timestamp,original&filter=statuscode:200&collapse=urlkey&limit=5`;
-
+    const archiveDomains = ['xamvn.com', 'xamvn.vc', 'xamvn.work', 'xamvn.help', 'xamvn.id', 'xamvn.gay', 'xamvn.xyz'];
     const cdxSettled = await Promise.allSettled(
       archiveDomains.map(async (dom) => {
-        const cdxApi = `https://web.archive.org/cdx/search/cdx?${cdxQuerySuffix.replace('{DOM}', dom)}`;
+        const pathPrefix = dom === 'xamvn.com' ? 'r' : 'threads';
+        const q = threadId
+          ? `url=${dom}/${pathPrefix}/*&output=json&fl=timestamp,original&filter=statuscode:200&filter=${encodeURIComponent(`original:.*(?:\\.|/)${threadId}(?:/|$)`)}&collapse=urlkey&limit=5`
+          : `url=${dom}/${pathPrefix}/${encodeURIComponent(slug.slice(0, 35))}*&output=json&fl=timestamp,original&filter=statuscode:200&collapse=urlkey&limit=5`;
+        const cdxApi = `https://web.archive.org/cdx/search/cdx?${q}`;
         const cdxRes = await fx(cdxApi, { allowErrorStatus: true, timeoutMs: 6500, signal, ua: DESKTOP_UA });
         if (cdxRes.status === 200 && cdxRes.html.trim().startsWith('[')) {
           const rows = JSON.parse(cdxRes.html);
@@ -1734,12 +1801,13 @@ function parseList(html, base) {
   d.querySelectorAll('.structItem--thread, .contentRow, .block-row').forEach((row) => {
     if (row.closest('[data-widget-id], [data-widget-key]')) return;
 
-    const links = row.querySelectorAll('.structItem-title a[href], .contentRow-title a[href], h3 a[href], a[href*="/threads/"], a[href*="/posts/"]');
+    const links = row.querySelectorAll('.structItem-title a[href], .contentRow-title a[href], h3 a[href], a[href*="/threads/"], a[href*="/posts/"], a[href*="/r/"]');
     let a = null;
     for (const candidate of links) {
       if (candidate.classList.contains('labelLink')) continue;
       const hrefVal = candidate.getAttribute('href') || '';
-      if (/\/(threads|posts)\//i.test(hrefVal)) {
+      if (/[?&]prefix_id=/i.test(hrefVal)) continue;
+      if (/\/(threads|posts)\//i.test(hrefVal) || (/\/r\/[^/?#]+/i.test(hrefVal) && candidate.closest('.structItem-title, .contentRow-title, h3'))) {
         a = candidate;
         break;
       }
@@ -1747,9 +1815,9 @@ function parseList(html, base) {
     if (!a) return;
 
     const h = abs(a.getAttribute('href'), base);
-    if (!h || !/\/(threads|posts)\//i.test(h) || !isXamUrl(h)) return;
+    if (!h || !/\/(threads|posts|r)\//i.test(h) || !isXamUrl(h)) return;
     let url = rebase(h);
-    if (/\/threads\//i.test(url)) url = normThread(url);
+    if (/\/(?:threads|r)\//i.test(url)) url = normThread(url);
     const key = threadKey(url);
     const title = a.textContent.replace(/\s+/g, ' ').trim();
     if (!title || seen.has(key)) return;
@@ -2204,8 +2272,8 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     }
   };
 
-  // Dán trực tiếp link chủ đề hoặc /posts/ vào ô tìm kiếm
-  if (/^https?:\/\/[^/]+\/(threads|posts)\//i.test(kw) || /^\/?(threads|posts)\//i.test(kw)) {
+  // Dán trực tiếp link chủ đề (/threads/, /r/<id>) hoặc /posts/ vào ô tìm kiếm
+  if ((/^https?:\/\/[^/]+\//i.test(kw) && isXamThreadPath(kw)) || /^\/?(?:threads|posts)\//i.test(kw)) {
     const directUrl = rebase(/^https?:\/\//i.test(kw) ? kw : `${cfg.domain}/${kw.replace(/^\/+/, '')}`);
     try {
       const r = await fetchThreadWithFallback(directUrl, '', 1, signal);
@@ -2248,19 +2316,17 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     let u = decodeSearchRedirectUrl(rawUrl);
     if (u.includes('...') || u.includes('%E2%80%A6')) return;
 
-    const mThreadPath = u.match(/\/(threads|posts)\/[^/?#]+/i);
-    if (mThreadPath && !/^https?:\/\//i.test(u)) u = `${cfg.domain}${mThreadPath[0]}/`;
-    else if (mThreadPath && /(xamvn|xamvl)/i.test(u)) u = `${cfg.domain}${mThreadPath[0]}/`;
+    const mPath = u.match(/\/(threads|posts)\/[^/?#]+/i) || u.match(/\/r\/(?:[^/?#]*\.)?\d{4,}/i);
+    if (mPath && !/^https?:\/\//i.test(u)) u = `${cfg.domain}${mPath[0]}/`;
     else if (!/^https?:\/\//i.test(u)) u = abs(u, cfg.domain) || '';
 
-    if (!isXamUrl(u) || !/\/(threads|posts)\//i.test(u)) return;
-    if (/\/threads\//i.test(u) && !/\/threads\/(?:[^/?#]*\.)?\d+(?:\/|$)/i.test(u)) return;
+    if (!isXamUrl(u) || !isXamThreadPath(u)) return;
 
-    const cleanUrl = /\/threads\//i.test(u) ? normThread(rebase(u)) : rebase(u);
+    const cleanUrl = /\/(?:threads|r)\//i.test(u) ? normThread(rebase(u)) : rebase(u);
     const key = threadKey(cleanUrl);
     if (seen.has(key)) return;
 
-    const mSlug = cleanUrl.match(/\/threads\/([^/?#]+)/i);
+    const mSlug = cleanUrl.match(/\/(?:threads|r)\/([^/?#]+)/i);
     const fallbackTitle = mSlug ? slugToTitle(mSlug[1]) : cleanUrl;
     const cleanTitle = cleanSearchTitle(rawTitle) || fallbackTitle;
     if (!cleanTitle || cleanTitle.length < 2) return;
@@ -2437,13 +2503,13 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     } catch {}
   })();
 
-  // LUỒNG 2: Web Search chạy sớm cùng XenForo (không bị Wayback chậm chiếm slot mạng)
+  // LUỒNG 2: Web Search chạy sớm cùng XenForo (nhận cả link /threads/, /posts/ lẫn /r/<id> của xamvn.com trên mọi TLD)
   const taskExternalWeb = (async () => {
     if (by === 'author' || isAborted()) return;
-    const curHost = hostOf(cfg.domain) || 'xamvn.work';
+    const curHost = hostOf(cfg.domain) || 'xamvn.com';
     const qSimple = `xamvn ${kw}`;
-    const qYahoo1 = `"${kw}" xamvn threads`;
-    const qYahoo2 = hasDiacritics ? `${kNorm} xamvn threads` : `"${tagSlug}" xamvn threads`;
+    const qYahoo1 = `"${kw}" xamvn`;
+    const qYahoo2 = hasDiacritics ? `${kNorm} xamvn` : `${tagSlug} xamvn`;
     const qSiteCur = `site:${curHost} ${kw}`;
 
     const seUrls = [
@@ -2466,7 +2532,7 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
           const rawHref = a.getAttribute('href') || '';
           if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('javascript:')) return;
           const decoded = decodeSearchRedirectUrl(rawHref);
-          if (!/(xamvn|xamvl)\./i.test(decoded) || !/\/(threads|posts)\//i.test(decoded)) return;
+          if (!/(xamvn|xamvl)\./i.test(decoded) || !isXamThreadPath(decoded)) return;
           const titleEl = a.querySelector('h2, h3, .title, .fc-emerald') || a;
           const text = titleEl.textContent.replace(/\s+/g, ' ').trim();
           const row = a.closest('li, tr, article, .algo, .b_algo, .result, div');
@@ -2538,22 +2604,26 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
     } catch {}
   })();
 
-  // LUỒNG 5: Wayback Machine CDX (đúng cú pháp prefix `url=dom/threads/*` + `filter=original:(?i).*tk.*`, không dùng fastLatest cho prefix)
+  // LUỒNG 5: Wayback Machine CDX (quét cả xamvn.com/r/* lẫn các domain /threads/* bằng đúng cú pháp prefix CDX)
   const taskWaybackCDX = (async () => {
     if (by === 'author' || !kTokens.length || isAborted()) return;
     const filterStr = kTokens.map((tk) => `filter=${encodeURIComponent(`original:(?i).*${tk}.*`)}`).join('&');
     const prefixSlug = tagSlug || kTokens[0];
     const cdxTasks = [
       {
-        dom: 'xamvn.com',
-        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/threads/${encodeURIComponent(prefixSlug)}*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=30`,
+        dom: 'xamvn.com', route: 'r',
+        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/${encodeURIComponent(prefixSlug)}*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=30`,
+      },
+      {
+        dom: 'xamvn.com', route: 'r',
+        url: `https://web.archive.org/cdx/search/cdx?url=xamvn.com/r/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
       },
       ...['xamvn.com', 'xamvn.vc', 'xamvn.work'].map((dom) => ({
-        dom,
+        dom, route: 'threads',
         url: `https://web.archive.org/cdx/search/cdx?url=${dom}/threads/*&output=json&fl=original&filter=statuscode:200&collapse=urlkey&limit=40&${filterStr}`,
       })),
     ];
-    await Promise.allSettled(cdxTasks.map(async ({ dom, url: cdxUrl }) => {
+    await Promise.allSettled(cdxTasks.map(async ({ dom, route, url: cdxUrl }) => {
       if (isAborted()) return;
       try {
         const pr = await fx(cdxUrl, { allowErrorStatus: true, timeoutMs: 11000, signal, ua: DESKTOP_UA });
@@ -2561,11 +2631,13 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
           const rows = JSON.parse(pr.html);
           for (let i = 1; i < rows.length; i++) {
             const rawUrl = rows[i]?.[0];
-            const m = String(rawUrl || '').match(/\/threads\/([^/?#]+)/i);
+            const m = String(rawUrl || '').match(/\/(threads|r)\/([^/?#]+)/i);
             if (!m) continue;
-            const slug = m[1].replace(/\/$/, '');
+            const foundRoute = m[1].toLowerCase();
+            const slug = m[2].replace(/\/$/, '');
             if (/^page-\d+$/i.test(slug)) continue;
-            pushRawLink(`${cfg.domain}/threads/${slug}/`, slugToTitle(slug), `Khôi phục từ kho lưu trữ ${dom}`, `Kho lưu trữ (${dom})`, false);
+            const builtUrl = foundRoute === 'r' ? `https://${dom}/r/${slug}/` : `${cfg.domain}/threads/${slug}/`;
+            pushRawLink(builtUrl, slugToTitle(slug), `Khôi phục từ kho lưu trữ ${dom}`, `Kho lưu trữ (${dom})`, false);
           }
         }
       } catch {}
@@ -2574,16 +2646,14 @@ async function searchForum({ q, by, exact, order, signal, onPartial }) {
 
   await Promise.allSettled([taskXenForo, taskExternalWeb, taskTags, taskGoogleCSE, taskWaybackCDX]);
 
-  // LUỒNG 6: Quét dự phòng các box sôi nổi nhất (lọc CHẶT theo nguyên từ để không lọt bài rác)
+  // LUỒNG 6: Quét dự phòng các box đang có của domain hiện tại (lọc CHẶT theo nguyên từ để không lọt bài rác)
   if (out.length < 6 && !isAborted()) {
     try {
-      const scanUrls = [
+      const boxPaths = (F.list || []).slice(0, 3).map((b) => b.path).filter(Boolean);
+      const scanUrls = [...new Set([
         `${cfg.domain}/whats-new/posts/`,
-        `${cfg.domain}/r/chuyen-tro-linh-tinh.19/`,
-        `${cfg.domain}/r/chuyen-tro-linh-tinh.19/page-2`,
-        `${cfg.domain}/r/khu-vui-choi-giai-tri.10/`,
-        `${cfg.domain}/r/diem-bao.26/`,
-      ];
+        ...boxPaths.map((p) => `${cfg.domain}${p}`),
+      ])];
       const pages = await Promise.allSettled(scanUrls.map((u) => fx(u, { timeoutMs: 7000, signal })));
       for (const p of pages) {
         if (p.status !== 'fulfilled') continue;
@@ -2841,11 +2911,12 @@ async function doSearch() {
         else res.innerHTML = '<p class="muted" style="text-align:center;padding:20px">Đã dừng tìm kiếm.</p>';
       } else {
         const hasAuth = !!(jar.xf_user || cfg.cookie.includes('xf_user=') || jar._authed);
-        const curHost = hostOf(cfg.domain) || 'xamvn.work';
-        const gUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:${curHost} OR site:xamvn.vc OR site:xamvn.com ${q}`)}`;
+        const curHost = hostOf(cfg.domain) || 'xamvn.com';
+        const gSites = [...new Set([curHost, 'xamvn.com', 'xamvn.work', 'xamvn.help'])].map((h) => `site:${h}`).join(' OR ');
+        const gUrl = `https://www.google.com/search?q=${encodeURIComponent(`${gSites} ${q}`)}`;
         const authHint = (e.xfNeedAuth || !hasAuth)
-          ? '<p class="muted sm" style="margin-top:6px">Xamvn thường chặn tìm kiếm nội bộ với khách chưa đăng nhập. Hãy đăng nhập hoặc dán cookie <code>xf_user</code> ở tab <b>Thêm</b> để tìm trực tiếp toàn diễn đàn, hoặc tìm qua Google rồi dán link bài vào ô tìm kiếm.</p>'
-          : '<p class="muted sm" style="margin-top:6px">Thử bỏ dấu tiếng Việt, rút gọn từ khóa hoặc mở tìm kiếm trên Google rồi dán link chủ đề vào đây.</p>';
+          ? '<p class="muted sm" style="margin-top:6px">Xamvn thường chặn tìm kiếm nội bộ với khách chưa đăng nhập hoặc vừa đổi tên miền. Bạn có thể bấm <b>Quét domain sống</b> ở tab Thêm, đăng nhập/dán cookie <code>xf_user</code>, hoặc mở tìm trên Google rồi dán link bài vào đây.</p>'
+          : '<p class="muted sm" style="margin-top:6px">Thử bỏ dấu tiếng Việt, rút gọn từ khóa, quét domain mới hoặc mở tìm kiếm trên Google rồi dán link chủ đề vào đây.</p>';
         res.innerHTML =
           `<div class="card" style="padding:16px">${errHTML(e)}${authHint}<div class="row gap" style="margin-top:12px;flex-wrap:wrap"><button class="btn sm2" data-act="go-login" style="margin:0">Đăng nhập / Dán cookie</button><a class="btn soft sm2" href="${esc(gUrl)}" target="_blank" rel="noopener noreferrer" style="margin:0;text-decoration:none">Mở tìm trên Google</a></div></div>`;
       }
@@ -2880,13 +2951,123 @@ function goSearch(mode) {
   $('#q').focus();
 }
 
-/* ───────── KIỂM TRA KẾT NỐI ───────── */
-async function checkConn() {
+/* ───────── TỰ ĐỘNG DÒ DOMAIN SỐNG & CHUYỂN ĐỔI MIRROR THÔNG MINH ───────── */
+function detectThreadRouteFromHtml(html) {
+  const h = String(html || '');
+  const hasBox = /href=["'](?:https?:\/\/[^"']+)?\/box\/[^"']+["']/i.test(h);
+  const hasRThreads = /href=["'](?:https?:\/\/[^"']+)?\/r\/(?:[^"'/?#]*\.)?\d{4,}(?:\/|["'])/i.test(h);
+  const hasThreads = /href=["'](?:https?:\/\/[^"']+)?\/threads\/[^"']+["']/i.test(h);
+  return (hasBox || (hasRThreads && !hasThreads)) ? '/r/' : '/threads/';
+}
+
+let lastDomainScanData = null;
+function applyActiveDomain(newOrigin, { manual = false, threadRoute = null, silent = false } = {}) {
+  const norm = normDomain(newOrigin);
+  if (!norm) return false;
+  const changed = norm !== cfg.domain;
+  set('domain', norm);
+  set('manual', manual);
+  if (threadRoute) set('threadRoute', threadRoute);
+  if (changed) {
+    F.cache.clear();
+    cachedCse = null;
+    cachedXfToken = '';
+    latestLoaded = false;
+    forumsLoaded = false;
+  }
+  if ($('#set-domain')) $('#set-domain').value = norm;
+  if ($('#dom-note')) {
+    $('#dom-note').textContent = cfg.manual
+      ? 'Đang dùng domain bạn nhập tay (vẫn có thể bấm Quét domain sống bất kỳ lúc nào).'
+      : 'Domain tự cập nhật từ /domain.json và tự chuyển khi domain cũ ngừng hoạt động.';
+  }
+  if (lastDomainScanData) renderDomainScanResults(lastDomainScanData);
+  if (!silent && changed) toast('Đã chuyển sang ' + hostOf(norm));
+  return changed;
+}
+
+function renderDomainScanResults(data) {
+  const listEl = $('#dom-scan-list');
+  if (!listEl) return;
+  const rows = (data && Array.isArray(data.results)) ? data.results : [];
+  if (!rows.length) {
+    listEl.hidden = true;
+    listEl.innerHTML = '';
+    return;
+  }
+  listEl.hidden = false;
+  listEl.innerHTML = rows.map((r) => {
+    const origin = r.finalOrigin || r.input;
+    const isCur = origin.toLowerCase() === cfg.domain.toLowerCase();
+    const dotCls = r.status === 'ok' ? 'ok' : (r.status === 'cf' ? 'cf' : 'dead');
+    const stText = r.status === 'ok'
+      ? `Sống · ${r.ms} ms${r.threadRoute === '/r/' ? ' · /r/' : ''}`
+      : (r.status === 'cf' ? `Cloudflare · ${r.ms} ms` : (r.status === 'parked' ? 'Không phải XenForo' : 'Không phản hồi'));
+    const redirNote = r.redirected && r.input !== origin ? ` (từ ${hostOf(r.input)})` : '';
+    return `<button class="dom-item ${isCur ? 'cur' : ''} ${r.status === 'down' || r.status === 'parked' ? 'dead' : ''}" data-pick-dom="${esc(origin)}" data-pick-route="${esc(r.threadRoute || '/threads/')}">
+      <span class="dom-dot ${dotCls}"></span>
+      <div class="grow clip">
+        <b class="clip" style="display:block;font-size:13.5px">${esc(hostOf(origin))}${esc(redirNote)}</b>
+        <small class="muted clip" style="display:block">${esc(stText)}${r.title && r.status === 'ok' ? ' · ' + esc(r.title.slice(0, 36)) : ''}</small>
+      </div>
+      ${isCur ? '<span class="badge prog">Đang dùng</span>' : (r.status === 'ok' || r.status === 'cf' ? '<span class="badge">Chọn</span>' : '')}
+    </button>`;
+  }).join('');
+}
+
+async function autoResolveDomain({ discover = true, autoSwitch = true, silent = false } = {}) {
+  const allCands = [...new Set([cfg.domain, ...(cfg.fallbacks || []), ...BUILTIN_MIRRORS].map(normDomain).filter(Boolean))];
+  const qs = new URLSearchParams({
+    candidates: allCands.slice(0, 16).join(','),
+    prefer: cfg.domain,
+    discover: discover ? '1' : '0',
+  });
+  const headers = cfg.key ? { 'x-key': cfg.key } : {};
+  const r = await fetch(`/api/resolve-domain?${qs.toString()}`, { headers, cache: 'no-store' });
+  let data;
+  try { data = await r.json(); } catch { throw new Error('Máy chủ quét domain trả dữ liệu lạ (HTTP ' + r.status + ')'); }
+  if (!r.ok) throw new Error(data.error || 'Lỗi quét domain (HTTP ' + r.status + ')');
+
+  // Lưu lại toàn bộ các domain còn sống / CF vào fallbacks cho lần mở sau
+  const aliveList = (data.results || [])
+    .filter((x) => x.status === 'ok' || x.status === 'cf')
+    .map((x) => normDomain(x.finalOrigin))
+    .filter(Boolean);
+  if (aliveList.length) {
+    set('fallbacks', [...new Set([...aliveList, ...BUILTIN_MIRRORS])]);
+  }
+
+  if (autoSwitch && data.best) {
+    applyActiveDomain(data.best, {
+      manual: false,
+      threadRoute: data.bestRoute?.threadRoute || '/threads/',
+      silent,
+    });
+  }
+  lastDomainScanData = data;
+  renderDomainScanResults(data);
+  return data;
+}
+
+/* ───────── KIỂM TRA KẾT NỐI & TỰ ĐỘNG FAILOVER ───────── */
+async function checkConn(allowAutoResolve = true) {
   const box = $('#status');
   const show = (cls, t, d, act = '') => { box.className = 'warn ' + cls; $('#st-t').textContent = t; $('#st-d').textContent = d; $('#st-a').innerHTML = act; };
   show('', 'Đang kiểm tra kết nối', 'Đang gọi ' + hostOf(cfg.domain) + ' qua proxy…');
   try {
     const r = await fx(cfg.domain + '/');
+    if (!isXenForoHtml(r.html)) {
+      throw new Error('Trang ' + hostOf(cfg.domain) + ' không còn là diễn đàn XenForo (có thể đã đổi domain)');
+    }
+    // Nếu domain cũ tự redirect 301/302 sang domain Xamvn mới -> tự cập nhật ngay
+    const finalOrigin = normDomain(originOf(r.url));
+    const detectedRoute = detectThreadRouteFromHtml(r.html);
+    if (detectedRoute !== cfg.threadRoute) set('threadRoute', detectedRoute);
+    if (finalOrigin && finalOrigin !== cfg.domain && isXamUrl(finalOrigin)) {
+      applyActiveDomain(finalOrigin, { manual: false, threadRoute: detectedRoute, silent: false });
+    }
+    syncForumBoxesFromHtml(r.html, true);
+
     const tok = extractXfToken(r.html);
     if (tok) cachedXfToken = tok;
     const authed = isLoggedInHtml(r.html) || !!jar.xf_user || cfg.cookie.includes('xf_user=');
@@ -2894,22 +3075,41 @@ async function checkConn() {
     show('ok', 'Đã kết nối ' + hostOf(cfg.domain), cfg.tapAction === 'reader' ? 'Chạm vào bài để mở Trình đọc chữ, hoặc nút ⊞ để xem Lưới ảnh.' : 'Chạm vào bài để mở Lưới Ảnh/Video, hoặc nút 📄 để đọc bình luận.');
     return;
   } catch (e) {
-    if (e.code !== 'CF') {
-      for (const fb of cfg.fallbacks) {
-        try {
-          await fx(fb + '/');
-          set('domain', fb);
-          $('#set-domain').value = fb;
-          show('ok', 'Đã chuyển sang ' + hostOf(fb), 'Domain cũ không truy cập được nên app tự dùng domain dự phòng.');
-          return;
-        } catch {}
-      }
+    // Tự động quét song song qua /api/resolve-domain khi domain hiện tại chết, bị parked, hoặc CF chặn (mà chưa có cf_clearance)
+    const hasCfCk = cfg.cookie.includes('cf_clearance=');
+    if (allowAutoResolve && (e.code !== 'CF' || !hasCfCk)) {
+      show('', 'Đang tự dò domain mới…', hostOf(cfg.domain) + ' không khả dụng, đang quét song song các domain Xamvn đang hoạt động…');
+      try {
+        const scan = await autoResolveDomain({ discover: true, autoSwitch: true, silent: true });
+        if (scan.best && scan.bestStatus === 'ok') {
+          const r2 = await fx(scan.best + '/');
+          if (isXenForoHtml(r2.html)) {
+            set('threadRoute', detectThreadRouteFromHtml(r2.html));
+            syncForumBoxesFromHtml(r2.html, true);
+            const tok = extractXfToken(r2.html);
+            if (tok) cachedXfToken = tok;
+            show('ok', 'Đã tự chuyển sang ' + hostOf(scan.best), 'Domain cũ ngừng hoạt động nên app đã tự dò và kết nối sang tên miền đang sống.');
+            return;
+          }
+        }
+      } catch {}
     }
-    if (e.code === 'CF') show('', hostOf(cfg.domain) + ' đang yêu cầu xác thực', 'Cloudflare chặn máy chủ proxy. Xem tab Thêm → Proxy & Cloudflare.', '<button class="btn sm2" id="st-open">Mở trang gốc</button>');
-    else show('bad', 'Không kết nối được ' + hostOf(cfg.domain), e.message, '<button class="btn sm2" id="st-retry">Thử lại</button>');
+
+    if (e.code === 'CF') {
+      show('', hostOf(cfg.domain) + ' đang yêu cầu xác thực', 'Cloudflare chặn máy chủ proxy. Thử bấm Tự tìm domain sống hoặc dán cf_clearance ở tab Thêm.', '<div class="row gap" style="flex-wrap:wrap"><button class="btn sm2" id="st-auto">Tự tìm domain sống</button><button class="btn soft sm2" id="st-open">Mở trang gốc</button></div>');
+    } else {
+      show('bad', 'Không kết nối được ' + hostOf(cfg.domain), e.message, '<div class="row gap" style="flex-wrap:wrap"><button class="btn sm2" id="st-auto">Tự tìm domain sống</button><button class="btn soft sm2" id="st-retry">Thử lại</button></div>');
+    }
   }
 }
-$('#st-a').onclick = (e) => { if (e.target.id === 'st-retry') checkConn(); if (e.target.id === 'st-open') open(cfg.domain, '_blank', 'noopener'); };
+$('#st-a').onclick = async (e) => {
+  if (e.target.id === 'st-retry') checkConn(true);
+  if (e.target.id === 'st-open') open(cfg.domain, '_blank', 'noopener');
+  if (e.target.id === 'st-auto') {
+    showTab('more');
+    if ($('#dom-auto')) $('#dom-auto').click();
+  }
+};
 
 /* ───────── MỚI NHẤT (CHỐNG RACE CONDITION) ───────── */
 let latestPath = '/whats-new/posts/';
@@ -2956,8 +3156,9 @@ async function loadLatest() {
 $('#l-refresh').onclick = loadLatest;
 bindRows($('#latest'));
 
-/* ───────── CHUYÊN MỤC / BOX (CHỐNG RACE CONDITION + GIỚI HẠN CACHE LRU) ───────── */
+/* ───────── CHUYÊN MỤC / BOX (CHỐNG RACE CONDITION + TỰ ĐỒNG BỘ THEO DOMAIN + GIỚI HẠN CACHE LRU) ───────── */
 const DEFAULT_FORUMS = [
+  { path: '/box/tro-chuyen-linh-tinhtm.17/', name: 'Trò chuyện linh tinh', group: 'Đại sảnh' },
   { path: '/r/chuyen-tro-linh-tinh.19/', name: 'Chuyện trò linh tinh', group: 'Đại sảnh' },
   { path: '/r/diem-bao.26/', name: 'Điểm báo', group: 'Đại sảnh' },
   { path: '/r/khu-vui-choi-giai-tri.10/', name: 'Khu vui chơi giải trí', group: 'Giải trí' },
@@ -2970,9 +3171,9 @@ const DEFAULT_FORUMS = [
 
 const F = {
   list: store.get('forums_list', DEFAULT_FORUMS),
-  pins: store.get('forums_pins', ['/r/chuyen-tro-linh-tinh.19/']),
-  curPath: '/r/chuyen-tro-linh-tinh.19/',
-  curName: 'Chuyện trò linh tinh',
+  pins: store.get('forums_pins', []),
+  curPath: (store.get('forums_list', DEFAULT_FORUMS)[0] || DEFAULT_FORUMS[0]).path,
+  curName: (store.get('forums_list', DEFAULT_FORUMS)[0] || DEFAULT_FORUMS[0]).name,
   page: 1,
   total: 1,
   order: 'last_post_date',
@@ -2993,6 +3194,33 @@ function setForumCache(key, val) {
     const oldest = F.cache.keys().next().value;
     F.cache.delete(oldest);
   }
+}
+
+function syncForumBoxesFromHtml(html, silent = false) {
+  const d = dp(html), found = [], seen = new Set();
+  d.querySelectorAll('.node-title a[href]').forEach((a) => {
+    const h = a.getAttribute('href') || '';
+    if (!/\/(box|forums|r)\//i.test(h)) return;
+    const path = '/' + h.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '');
+    const name = a.textContent.replace(/\s+/g, ' ').trim();
+    if (!name || seen.has(path)) return;
+    seen.add(path);
+    const block = a.closest('.block--category');
+    const group = block && block.querySelector('.block-header') ? block.querySelector('.block-header').textContent.replace(/\s+/g, ' ').trim() : 'Chuyên mục';
+    found.push({ path, name, group });
+  });
+  if (found.length) {
+    F.list = found;
+    store.set('forums_list', found);
+    if (!found.some((x) => x.path === F.curPath)) {
+      F.curPath = found[0].path;
+      F.curName = found[0].name;
+      if ($('#f-cur-name')) $('#f-cur-name').textContent = F.curName;
+    }
+    renderForumBoxes();
+    if (!silent) toast(`Đã cập nhật ${found.length} chuyên mục từ ${hostOf(cfg.domain)}`);
+  }
+  return found.length;
 }
 
 function renderForumBoxes() {
@@ -3040,24 +3268,8 @@ $('#f-sync').onclick = async () => {
   const btn = $('#f-sync'); btn.innerHTML = '<div class="spin d"></div>';
   try {
     const r = await fx(cfg.domain + '/');
-    const d = dp(r.html), found = [], seen = new Set();
-    d.querySelectorAll('.node-title a[href]').forEach((a) => {
-      const h = a.getAttribute('href') || '';
-      if (!/\/(r|forums)\//i.test(h)) return;
-      const path = '/' + h.replace(/^https?:\/\/[^/]+\//i, '').replace(/^\/+/, '');
-      const name = a.textContent.replace(/\s+/g, ' ').trim();
-      if (!name || seen.has(path)) return;
-      seen.add(path);
-      const block = a.closest('.block--category');
-      const group = block && block.querySelector('.block-header') ? block.querySelector('.block-header').textContent.replace(/\s+/g, ' ').trim() : 'Chuyên mục';
-      found.push({ path, name, group });
-    });
-    if (found.length) {
-      F.list = found;
-      store.set('forums_list', found);
-      renderForumBoxes();
-      toast(`Đã cập nhật ${found.length} chuyên mục`);
-    } else toast('Giữ danh sách chuyên mục mặc định');
+    const cnt = syncForumBoxesFromHtml(r.html, false);
+    if (!cnt) toast('Giữ danh sách chuyên mục mặc định');
   } catch (e) { toast('Lỗi quét danh mục: ' + e.message); }
   btn.innerHTML = ic('refresh', 18);
 };
@@ -3067,19 +3279,20 @@ $('#f-custom-go').onclick = () => {
   let raw = $('#f-custom-inp').value.trim();
   if (!raw) return;
   raw = raw.replace(/^https?:\/\/[^/]+/i, '');
-  if (!raw.startsWith('/')) raw = '/r/' + raw.replace(/^\/+/, '');
+  if (!raw.startsWith('/')) raw = (cfg.threadRoute === '/r/' ? '/box/' : '/r/') + raw.replace(/^\/+/, '');
   if (!raw.endsWith('/')) raw += '/';
-  F.curPath = raw; F.curName = raw.replace(/^\/(r|forums)\/|\//g, ''); F.page = 1; F.prefix = '';
+  F.curPath = raw; F.curName = raw.replace(/^\/(r|forums|box)\/|\//g, ''); F.page = 1; F.prefix = '';
   $('#f-cur-name').textContent = F.curName;
   renderForumBoxes(); loadForumThreads();
 };
 
 function buildForumUrl(path, page, ord) {
   const clean = path.replace(/\/+$/, '');
-  const altClean = clean.startsWith('/r/') ? clean.replace(/^\/r\//, '/forums/') : clean.replace(/^\/forums\//, '/r/');
+  const slugPart = clean.replace(/^\/(?:r|forums|box)\//i, '');
+  const variants = [...new Set([clean, `/box/${slugPart}`, `/forums/${slugPart}`, `/r/${slugPart}`])];
   const pSeg = page > 1 ? `/page-${page}` : '/';
   const q = ord && ord !== 'last_post_date' ? `?order=${ord}` : '';
-  return [`${cfg.domain}${clean}${pSeg}${q}`, `${cfg.domain}${altClean}${pSeg}${q}`];
+  return variants.map((v) => `${cfg.domain}${v}${pSeg}${q}`);
 }
 
 async function fetchForumPageData(path, page, ord, signal = null) {
@@ -4355,34 +4568,70 @@ function loadSettings() {
   $('#set-thumbs').checked = cfg.thumbs;
   $('#set-cols').value = String(cfg.cols);
   $('#dom-note').textContent = cfg.manual
-    ? 'Đang dùng domain bạn nhập tay (không tự cập nhật).'
-    : 'Domain tự cập nhật từ file cấu hình mỗi lần mở app.';
+    ? 'Đang dùng domain bạn nhập tay (vẫn có thể bấm Quét domain sống bất kỳ lúc nào).'
+    : 'Domain tự cập nhật từ /domain.json và tự chuyển khi domain cũ ngừng hoạt động.';
   syncColPills();
 }
 
 $('#dom-save').onclick = () => {
   const d = normDomain($('#set-domain').value);
   if (!d) return toast('Domain không hợp lệ');
-  set('domain', d); set('manual', true); F.cache.clear(); cachedCse = null;
-  loadSettings(); toast('Đã lưu domain'); checkConn();
+  applyActiveDomain(d, { manual: true, silent: true });
+  loadSettings();
+  toast('Đã lưu domain ' + hostOf(d));
+  checkConn(false);
 };
-$('#set-remote').onchange = (e) => set('remote', e.target.value.trim());
+
+$('#dom-auto').onclick = async () => {
+  const btn = $('#dom-auto');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spin d"></div><span>Đang quét…</span>';
+  try {
+    const data = await autoResolveDomain({ discover: true, autoSwitch: true, silent: true });
+    loadSettings();
+    if (data.best) {
+      const nOk = (data.results || []).filter((x) => x.status === 'ok').length;
+      toast(`✔ Tìm thấy ${nOk} domain sống · Đang dùng ${hostOf(data.best)}`);
+      checkConn(false);
+    } else {
+      toast('Chưa tìm thấy domain sống (kiểm tra mạng hoặc Cloudflare)');
+    }
+  } catch (e) {
+    toast('✖ ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = ic('refresh', 16) + ' Quét domain sống';
+  }
+};
+
+$('#dom-scan-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-pick-dom]');
+  if (!btn) return;
+  const picked = btn.dataset.pickDom;
+  const route = btn.dataset.pickRoute || '/threads/';
+  applyActiveDomain(picked, { manual: true, threadRoute: route, silent: false });
+  $$('#dom-scan-list .dom-item').forEach((el) => el.classList.toggle('cur', el.dataset.pickDom === picked));
+  checkConn(false);
+});
+
+$('#set-remote').onchange = (e) => set('remote', e.target.value.trim() || '/domain.json');
 
 async function refreshRemote(force) {
-  if (!cfg.remote || (cfg.manual && !force)) return null;
-  const r = await fetch(cfg.remote + (cfg.remote.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
+  const src = cfg.remote || '/domain.json';
+  if (cfg.manual && !force) return null;
+  const r = await fetch(src + (src.includes('?') ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' });
   if (!r.ok) throw new Error('Không tải được file cấu hình (HTTP ' + r.status + ')');
   const j = await r.json(), d = normDomain(j.domain);
   if (!d) throw new Error('File JSON thiếu trường "domain" hợp lệ');
-  set('fallbacks', (Array.isArray(j.fallbacks) ? j.fallbacks : []).map(normDomain).filter(Boolean));
-  if (d !== cfg.domain || cfg.manual) { set('domain', d); set('manual', false); }
+  const fbs = (Array.isArray(j.fallbacks) ? j.fallbacks : []).map(normDomain).filter(Boolean);
+  set('fallbacks', [...new Set([d, ...fbs, ...BUILTIN_MIRRORS])]);
+  if (d !== cfg.domain || cfg.manual) { applyActiveDomain(d, { manual: false, silent: true }); }
   return d;
 }
 
 $('#dom-sync').onclick = async () => {
-  set('remote', $('#set-remote').value.trim());
-  if (!cfg.remote) return toast('Hãy nhập link file cấu hình trước');
-  try { const d = await refreshRemote(true); loadSettings(); toast('Domain hiện tại: ' + hostOf(d)); checkConn(); }
+  set('remote', $('#set-remote').value.trim() || '/domain.json');
+  try { const d = await refreshRemote(true); loadSettings(); toast('Domain hiện tại: ' + hostOf(d)); checkConn(true); }
   catch (e) { toast(e.message); }
 };
 

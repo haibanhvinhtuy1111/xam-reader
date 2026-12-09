@@ -23,6 +23,12 @@ test('vercel.json and manifest.webmanifest are valid JSON with required headers'
   const manifest = JSON.parse(read('manifest.webmanifest'));
   assert.equal(manifest.start_url, '/');
   assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+
+  const domRule = vercel.headers.find((h) => h.source === '/domain.json');
+  assert.ok(domRule, 'Missing /domain.json header rule in vercel.json');
+  const domJson = JSON.parse(read('domain.json'));
+  assert.match(domJson.domain, /^https:\/\//);
+  assert.ok(Array.isArray(domJson.fallbacks) && domJson.fallbacks.length >= 5, 'domain.json must include fallback mirrors');
 });
 
 test('.vercelignore excludes React Native, tests, and CI files', () => {
@@ -66,7 +72,7 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   // 2. Kiểm tra toàn bộ ID tĩnh được truy vấn bởi $('#...') tồn tại trong HTML
   const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
   const queriedIds = [...mainScript.matchAll(/\$\('#([a-zA-Z0-9_-]+)'\)/g)].map((m) => m[1]);
-  const dynamicIds = new Set(['st-retry', 'st-open']);
+  const dynamicIds = new Set(['st-retry', 'st-open', 'st-auto']);
   for (const id of new Set(queriedIds)) {
     if (dynamicIds.has(id)) continue;
     assert.ok(htmlIds.has(id), `Script references missing element ID #${id}`);
@@ -116,6 +122,14 @@ test('index.html scripts compile cleanly, all DOM IDs & icon names are valid, an
   assert.doesNotMatch(mainScript, /cdx\/search\/cdx\?url=[^`'"]+\/threads\/\*[^&`'"]+\*/, 'Invalid Wayback CDX middle wildcard /threads/*word*');
   assert.doesNotMatch(mainScript, /fastLatest=true/, 'Wayback CDX fastLatest=true breaks matchType=prefix queries');
   assert.doesNotMatch(mainScript, /\(site:xamvn\.[^)]+OR\s+site:xamvn\./, 'Parenthesized multi-OR site: chain breaks Yahoo/DDG/Brave');
+
+  // 6. Tự động dò domain & hỗ trợ dual-route /r/ + /box/ + /threads/ (v2.3)
+  assert.match(mainScript, /async function autoResolveDomain/, 'Missing autoResolveDomain failover engine');
+  assert.match(mainScript, /\/api\/resolve-domain/, 'Missing /api/resolve-domain API integration');
+  assert.match(mainScript, /const isXenForoHtml =/, 'Missing XenForo HTML verification');
+  assert.match(mainScript, /const isXamThreadPath =/, 'Missing dual-route thread URL matcher');
+  assert.match(mainScript, /function syncForumBoxesFromHtml/, 'Missing automatic homepage forum box sync');
+  assert.match(mainScript, /xamvn\.com\/r\//, 'Missing xamvn.com /r/ Wayback archive search');
 });
 
 test('search helpers: Bing base64url padding, Yahoo /RU=/ redirect, and Vietnamese whole-word matching', () => {
