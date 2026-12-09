@@ -13,6 +13,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="icon" href="/icon-192.png">
+<link rel="preconnect" href="https://wsrv.nl" crossorigin>
 <title>Xam Reader</title>
 <script>
 // Áp dụng giao diện & cỡ chữ ngay trước khi vẽ khung hình đầu tiên để tránh chớp sáng (FOUC)
@@ -694,15 +695,25 @@ blockquote.bq-collapsed .bq-toggle {
   border-radius: 9px; overflow: hidden; background: var(--tile-thumb);
   display: flex; align-items: center; justify-content: center;
 }
-.tile-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: none; outline: none; }
+.tile-thumb.loading::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .18) 50%, transparent 75%);
+  background-size: 200% 100%; animation: tile-shimmer 1.15s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes tile-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.tile-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border: none; outline: none; transition: opacity .18s ease; }
+.tile-thumb.loading img { opacity: 0; }
 .tile-pg {
   position: absolute; bottom: 5px; right: 5px; z-index: 2;
   background: rgba(0, 0, 0, .62); color: #fff; font-size: 10px; font-weight: 700;
   padding: 2px 6px; border-radius: 6px; backdrop-filter: blur(4px);
   font-variant-numeric: tabular-nums;
 }
-.tile.vid .tile-thumb { color: #fff; flex-direction: column; gap: 4px; }
-.tile.vid .tile-thumb small { font-size: 10.5px; opacity: .8; padding: 0 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.vid .tile-thumb { color: #fff; flex-direction: column; gap: 4px; background: #141918; }
+.tile.vid .tile-thumb small { position: relative; z-index: 2; font-size: 10.5px; opacity: .9; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .48); max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.vid .vid-play-badge { position: relative; z-index: 2; width: 42px; height: 42px; border-radius: 50%; background: rgba(0, 0, 0, .58); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, .24); }
+.tile.vid .vid-poster { opacity: .78; }
 .tile.bad .tile-thumb { background: var(--tile-bad-bg); color: var(--muted); font-size: 11px; text-align: center; padding: 8px; flex-direction: column; gap: 4px; }
 
 .col-pills { display: flex; background: var(--chip); border-radius: 999px; padding: 3px; gap: 2px; flex: none; }
@@ -714,6 +725,14 @@ blockquote.bq-collapsed .bq-toggle {
 .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; touch-action: none; overflow: hidden; cursor: grab; }
 .stage:active { cursor: grabbing; }
 .stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; will-change: transform; }
+.lb-spin {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 10px 16px; border-radius: 999px;
+  background: rgba(0, 0, 0, .68); color: #fff; font-size: 13px; font-weight: 600;
+  backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, .14); pointer-events: none;
+}
+.lb-spin[hidden] { display: none; }
 .lb-top {
   position: absolute; top: 0; left: 0; right: 0;
   display: flex; align-items: center; justify-content: space-between;
@@ -755,8 +774,11 @@ blockquote.bq-collapsed .bq-toggle {
 .nav.r { right: 10px; }
 @media (hover: none) { .nav { display: none; } }
 
-.vm-body { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.vm-body video, .vm-body iframe { width: 100%; max-height: 100%; aspect-ratio: 16/9; border: 0; background: #000; }
+.vm-body { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: calc(var(--sat) + 58px) 0 calc(var(--sab) + 16px); }
+.vm-body video { width: 100%; max-height: 100%; height: auto; border: 0; background: #000; object-fit: contain; }
+.vm-body iframe { width: 100%; max-height: 100%; aspect-ratio: 16/9; border: 0; background: #000; }
+.vm-err { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 24px 20px; text-align: center; color: #fff; max-width: 340px; }
+.vm-err p { margin: 0; font-size: 13.5px; color: rgba(255, 255, 255, .78); line-height: 1.5; }
 
 #toast {
   position: fixed; z-index: 1100; left: 50%; transform: translateX(-50%) translateY(8px);
@@ -1024,14 +1046,14 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
   </div>
 
   <div class="card">
-    <div class="row gap"><i data-ic="image"></i><b>Hiển thị lưới thẻ ảnh</b></div>
-    <label class="f">Nguồn ảnh
+    <div class="row gap"><i data-ic="image"></i><b>Hiển thị lưới thẻ ảnh &amp; video</b></div>
+    <label class="f">Nguồn tải ảnh
       <select id="set-img">
-        <option value="direct">Trực tiếp (Nhanh, không lỗi dấu ?)</option>
-        <option value="auto">Tự động (Thử nhiều nguồn proxy)</option>
-        <option value="own">Qua proxy Vercel riêng</option>
+        <option value="auto">Tự động tối ưu (Khuyên dùng · WebP nhanh + tự đổi nguồn)</option>
+        <option value="direct">Trực tiếp trước (Tự đổi sang CDN/Proxy khi lỗi)</option>
+        <option value="own">Qua proxy Vercel riêng (Có cookie/Referer)</option>
       </select></label>
-    <div class="row" style="margin-top:16px"><div class="grow"><b>Thu nhỏ ảnh xem trước</b></div><label class="sw"><input type="checkbox" id="set-thumbs"><span></span></label></div>
+    <div class="row" style="margin-top:16px;gap:12px"><div class="grow"><b>Nén ảnh xem trước trong lưới</b><p class="muted sm">Dùng ảnh WebP nhẹ (420px) để lưới tải nhanh hơn 5–10 lần; chạm mở vẫn xem ảnh gốc nét</p></div><label class="sw"><input type="checkbox" id="set-thumbs"><span></span></label></div>
     <label class="f">Số cột mặc định trong lưới
       <select id="set-cols">
         <option value="1">1 cột (Toàn màn hình điện thoại)</option>
@@ -1061,7 +1083,7 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
     <button class="btn soft" id="clr-hist">Xóa lịch sử &amp; tiến độ đọc</button>
     <button class="btn soft" id="clr-jar">Xóa cookie phiên của proxy</button>
   </div>
-  <p class="ver-foot">Xam Reader v2.4 · Google Search nhúng + Tự dò domain</p>
+  <p class="ver-foot">Xam Reader v2.5 · Tăng tốc ảnh/video &amp; tự đổi nguồn thông minh</p>
 </section>
 </main>
 
@@ -1175,7 +1197,10 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
 
 <!-- ══════════ OVERLAY: LIGHTBOX (XEM ẢNH FULLSCREEN + ZOOM CUỘN CHUỘT + NHẢY TỚI BÀI VIẾT) ══════════ -->
 <div class="ov dark" id="lb" hidden>
-  <div class="stage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div>
+  <div class="stage" id="lb-stage">
+    <img id="lb-img" alt="" draggable="false" fetchpriority="high" decoding="async" referrerpolicy="no-referrer">
+    <div class="lb-spin" id="lb-spin" hidden><div class="spin"></div><span>Đang tải ảnh…</span></div>
+  </div>
   <div class="lb-top">
     <button class="rbtn dim" id="lb-close" aria-label="Đóng"><i data-ic="x"></i></button>
     <span class="pill" id="lb-n"></span>
@@ -1201,9 +1226,13 @@ code { background: var(--chip); padding: 1px 6px; border-radius: 6px; font-size:
 <div class="ov dark" id="vm" hidden>
   <div class="lb-top">
     <button class="rbtn dim" id="vm-close" aria-label="Đóng"><i data-ic="x"></i></button>
-    <a class="pill" id="vm-open" target="_blank" rel="noopener noreferrer">Mở tab mới</a>
+    <div class="row gap">
+      <button class="pill" id="vm-mode" hidden>Nguồn: Trực tiếp</button>
+      <a class="pill" id="vm-open" target="_blank" rel="noopener noreferrer">Mở tab mới</a>
+    </div>
   </div>
   <div class="vm-body" id="vm-body"></div>
+  <div class="lb-spin" id="vm-spin" hidden><div class="spin"></div><span id="vm-spin-txt">Đang tải video…</span></div>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -1337,8 +1366,8 @@ const cfg = {
   ua: store.get('ua', ''),
   login: store.get('login', ''),
   password: store.get('password', ''),
-  img: store.get('img', 'direct'),
-  thumbs: store.get('thumbs', false),
+  img: store.get('img', 'auto'),
+  thumbs: store.get('thumbs', true),
   cols: store.get('cols', defaultCols),
   theme: store.get('theme', 'light'),
   fontSize: clamp(+store.get('fontSize', 15) || 15, 13, 22),
@@ -1774,14 +1803,92 @@ async function fetchThreadWithFallback(targetUrl, fallbackTitle = '', page = 1, 
   throw err;
 }
 
-/* ───────── PARSER XENFORO 2 ───────── */
+/* ───────── PARSER XENFORO 2 + TRÍCH XUẤT THUMBNAIL / PROXY.PHP / VIDEO THÔNG MINH ───────── */
+function isDirectVideoUrl(u) {
+  const s = String(u || '');
+  return /\.(mp4|m4v|mov|webm|m3u8)(\?|#|$)/i.test(s)
+    || /\/attachments\/[^/?#]*-(?:mp4|m4v|mov|webm)\.\d+(?:\/|\?|#|$)/i.test(s)
+    || /\/data\/video\//i.test(s);
+}
+
+function decodeXfProxyImageUrl(u) {
+  const s = String(u || '');
+  if (!/\/proxy\.php\?/i.test(s)) return '';
+  const m = s.match(/[?&]image=([^&]+)/i);
+  if (!m) return '';
+  try {
+    const decoded = decodeURIComponent(m[1]);
+    return /^https?:\/\//i.test(decoded) ? decoded : '';
+  } catch { return ''; }
+}
+
+function isPlaceholderImgUrl(u) {
+  return !u || /(?:^|\/)(?:clear|blank|spacer|pixel|transparent)\.(?:gif|png)(?:[?#]|$)/i.test(u);
+}
+
+function pickFirstSrcsetUrl(srcset) {
+  const raw = String(srcset || '').trim();
+  if (!raw) return '';
+  const first = raw.split(',')[0]?.trim().split(/\s+/)[0] || '';
+  return first;
+}
+
+function extractMediaFromImg(img, base) {
+  const lbHref = abs(img.closest('a.js-lbImage')?.getAttribute('href'), base);
+  const dataUrl = abs(img.dataset?.url, base);
+  const attrSrc = abs(
+    img.dataset?.src || img.dataset?.lazySrc || img.dataset?.original || img.getAttribute('src') || pickFirstSrcsetUrl(img.getAttribute('srcset')),
+    base,
+  );
+  const cleanSrc = isPlaceholderImgUrl(attrSrc) ? '' : attrSrc;
+  const decodedProxy = decodeXfProxyImageUrl(cleanSrc);
+
+  // Ưu tiên link gốc độ phân giải cao (a.js-lbImage / data-url / ảnh gốc giải mã từ proxy.php), giữ lại ảnh nhỏ tĩnh (/data/attachments/...) làm thumbnail tải siêu nhanh
+  let url = dataUrl || lbHref || decodedProxy || cleanSrc;
+  if (isPlaceholderImgUrl(url)) return null;
+
+  let thumb = '';
+  let altUrl = '';
+  if (cleanSrc && cleanSrc !== url) {
+    if (/\/data\/attachments\//i.test(cleanSrc) || /thumb/i.test(cleanSrc)) {
+      thumb = cleanSrc;
+    } else if (/\/proxy\.php\?/i.test(cleanSrc)) {
+      altUrl = cleanSrc;
+    } else if (!thumb) {
+      thumb = cleanSrc;
+    }
+  }
+  if (decodedProxy && decodedProxy !== url && !altUrl) altUrl = decodedProxy;
+  if (lbHref && lbHref !== url && !altUrl) altUrl = lbHref;
+  return { url, thumb, altUrl };
+}
+
 function parsePage(html, base, pageNum = 1) {
-  const d = dp(html), media = [], seen = new Set();
-  const add = (type, raw, author = '', postId = '') => {
+  const d = dp(html), media = [], byUrl = new Map();
+  const add = (type, raw, author = '', postId = '', extra = {}) => {
     const u = abs(raw, base);
-    if (!u || seen.has(u)) return;
-    seen.add(u);
-    media.push({ type, url: u, page: pageNum, author, postId });
+    if (!u || (type === 'image' && isPlaceholderImgUrl(u))) return;
+    if (byUrl.has(u)) {
+      const prev = byUrl.get(u);
+      if (extra.thumb && !prev.thumb) prev.thumb = extra.thumb;
+      if (extra.altUrl && !prev.altUrl) prev.altUrl = extra.altUrl;
+      if (extra.poster && !prev.poster) prev.poster = extra.poster;
+      if (extra.directVideo) prev.directVideo = true;
+      return;
+    }
+    const rec = {
+      type,
+      url: u,
+      thumb: extra.thumb || '',
+      altUrl: extra.altUrl || '',
+      poster: extra.poster || '',
+      directVideo: !!extra.directVideo || (type === 'video' && isDirectVideoUrl(u)),
+      page: pageNum,
+      author,
+      postId,
+    };
+    byUrl.set(u, rec);
+    media.push(rec);
   };
   const opEl = d.querySelector('.p-description .username');
   let opAuthor = opEl ? opEl.textContent.trim() : '';
@@ -1797,26 +1904,46 @@ function parsePage(html, base, pageNum = 1) {
     const body = node.classList.contains('message-body') ? node : (node.querySelector('.message-body') || node);
     body.querySelectorAll('img.bbImage, img').forEach((img) => {
       if (/avatar|smilie|emoji|reaction/i.test(img.className) || img.dataset.smilie || img.closest('blockquote')) return;
-      const full = img.closest('a.js-lbImage')?.getAttribute('href');
-      add('image', img.dataset.url || full || img.dataset.src || img.dataset.original || img.getAttribute('src'), au, postId);
+      const info = extractMediaFromImg(img, base);
+      if (info) add('image', info.url, au, postId, { thumb: info.thumb, altUrl: info.altUrl });
     });
     body.querySelectorAll('video, iframe').forEach((v) => {
       if (v.closest('blockquote')) return;
-      let raw = v.getAttribute('src') || v.dataset.src || v.dataset.url;
-      if (!raw && v.tagName === 'VIDEO') {
+      const isVidTag = v.tagName === 'VIDEO';
+      const poster = isVidTag ? (abs(v.getAttribute('poster') || v.dataset?.poster, base) || '') : '';
+      let raw = v.getAttribute('src') || v.dataset?.src || v.dataset?.url;
+      if (!raw && isVidTag) {
         const srcEl = v.querySelector('source');
-        if (srcEl) raw = srcEl.getAttribute('src') || srcEl.dataset.src;
+        if (srcEl) raw = srcEl.getAttribute('src') || srcEl.dataset?.src;
       }
-      add('video', raw, au, postId);
+      add('video', raw, au, postId, { poster, directVideo: isVidTag || isDirectVideoUrl(raw) });
     });
     body.querySelectorAll('a[href]').forEach((a) => {
       const h = a.getAttribute('href');
-      if (h && VID.test(h) && !a.closest('blockquote')) add('video', h, au, postId);
+      if (h && isDirectVideoUrl(h) && !a.closest('blockquote')) add('video', h, au, postId, { directVideo: true });
     });
-    node.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => add('image', a.getAttribute('href'), au, postId));
+    node.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => {
+      const thImg = a.querySelector('img');
+      const thumb = thImg ? abs(thImg.dataset?.src || thImg.getAttribute('src'), base) : '';
+      add('image', a.getAttribute('href'), au, postId, { thumb: isPlaceholderImgUrl(thumb) ? '' : thumb });
+    });
+    node.querySelectorAll('.message-attachments video').forEach((v) => {
+      const srcEl = v.querySelector('source');
+      const raw = v.getAttribute('src') || v.dataset?.src || srcEl?.getAttribute('src') || srcEl?.dataset?.src;
+      const poster = abs(v.getAttribute('poster'), base) || '';
+      add('video', raw, au, postId, { poster, directVideo: true });
+    });
+    node.querySelectorAll('.message-attachments a[href]').forEach((a) => {
+      const h = a.getAttribute('href');
+      if (h && isDirectVideoUrl(h)) add('video', h, au, postId, { directVideo: true });
+    });
   });
 
-  d.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => add('image', a.getAttribute('href')));
+  d.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => {
+    const thImg = a.querySelector('img');
+    const thumb = thImg ? abs(thImg.dataset?.src || thImg.getAttribute('src'), base) : '';
+    add('image', a.getAttribute('href'), '', '', { thumb: isPlaceholderImgUrl(thumb) ? '' : thumb });
+  });
   let last = 1;
   d.querySelectorAll('.pageNav a[href], .pageNav-main a[href], .pageNavWrapper a[href]').forEach((a) => {
     const n = +((a.getAttribute('href') || '').match(/page-(\d+)/) || [])[1] || +a.textContent.trim();
@@ -1898,7 +2025,7 @@ function sanitize(root) {
         n.removeAttribute(a.name);
       }
     }
-    if (n.tagName === 'IMG') { n.setAttribute('loading', 'lazy'); n.setAttribute('referrerpolicy', 'no-referrer'); }
+    if (n.tagName === 'IMG') { n.setAttribute('loading', 'lazy'); n.setAttribute('decoding', 'async'); n.setAttribute('referrerpolicy', 'no-referrer'); }
   });
 }
 
@@ -1928,6 +2055,18 @@ function parseThreadPosts(html, base) {
 
     const clone = bodyEl.cloneNode(true);
     const mediaList = [];
+    const pushMedia = (rec) => {
+      if (!rec || !rec.url) return;
+      const prev = mediaList.find((m) => m.url === rec.url);
+      if (prev) {
+        if (rec.thumb && !prev.thumb) prev.thumb = rec.thumb;
+        if (rec.altUrl && !prev.altUrl) prev.altUrl = rec.altUrl;
+        if (rec.poster && !prev.poster) prev.poster = rec.poster;
+        if (rec.directVideo) prev.directVideo = true;
+        return;
+      }
+      mediaList.push(rec);
+    };
 
     clone.querySelectorAll('script, style, .bbCodeBlock-expandLink, .js-expandWatch').forEach((s) => s.remove());
 
@@ -1935,18 +2074,19 @@ function parseThreadPosts(html, base) {
       if (el.closest('blockquote')) return;
       if (type === 'image' && (/smilie|emoji|avatar|reaction/i.test(el.className) || el.dataset.smilie)) return;
 
-      let raw = el.dataset.url || el.dataset.src || el.dataset.original || el.getAttribute('src');
-      if (el.tagName === 'IMG' && !el.dataset.url) {
-        const full = el.closest('a.js-lbImage')?.getAttribute('href');
-        if (full) raw = full;
-      }
-      if (!raw && el.tagName === 'VIDEO') {
-        const srcEl = el.querySelector('source');
-        if (srcEl) raw = srcEl.getAttribute('src') || srcEl.dataset.src;
-      }
-      const u = abs(raw, base);
-      if (u && !mediaList.some((m) => m.url === u)) {
-        mediaList.push({ type, url: u });
+      if (type === 'image') {
+        const info = extractMediaFromImg(el, base);
+        if (info) pushMedia({ type: 'image', url: info.url, thumb: info.thumb, altUrl: info.altUrl });
+      } else {
+        const isVidTag = el.tagName === 'VIDEO';
+        const poster = isVidTag ? (abs(el.getAttribute('poster') || el.dataset?.poster, base) || '') : '';
+        let raw = el.dataset?.url || el.dataset?.src || el.getAttribute('src');
+        if (!raw && isVidTag) {
+          const srcEl = el.querySelector('source');
+          if (srcEl) raw = srcEl.getAttribute('src') || srcEl.dataset?.src;
+        }
+        const u = abs(raw, base);
+        if (u) pushMedia({ type: 'video', url: u, poster, directVideo: isVidTag || isDirectVideoUrl(u) });
       }
 
       const wrapper = el.closest('.bbMediaWrapper, .bbImageWrapper, .attachment, [data-s9e-mediaembed]');
@@ -1957,15 +2097,31 @@ function parseThreadPosts(html, base) {
     clone.querySelectorAll('img').forEach((img) => extractAndRemove(img, 'image'));
     clone.querySelectorAll('video, iframe').forEach((vid) => extractAndRemove(vid, 'video'));
 
-    clone.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => {
-      const u = abs(a.getAttribute('href'), base);
-      if (u && !mediaList.some((m) => m.url === u)) mediaList.push({ type: 'image', url: u });
-    });
+    const collectAtts = (root) => {
+      root.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => {
+        const u = abs(a.getAttribute('href'), base);
+        const thImg = a.querySelector('img');
+        const thumb = thImg ? abs(thImg.dataset?.src || thImg.getAttribute('src'), base) : '';
+        if (u) pushMedia({ type: 'image', url: u, thumb: isPlaceholderImgUrl(thumb) ? '' : thumb });
+      });
+      root.querySelectorAll('.message-attachments video').forEach((v) => {
+        const srcEl = v.querySelector('source');
+        const raw = v.getAttribute('src') || v.dataset?.src || srcEl?.getAttribute('src') || srcEl?.dataset?.src;
+        const u = abs(raw, base);
+        const poster = abs(v.getAttribute('poster'), base) || '';
+        if (u) pushMedia({ type: 'video', url: u, poster, directVideo: true });
+      });
+      root.querySelectorAll('.message-attachments a[href]').forEach((a) => {
+        const h = a.getAttribute('href');
+        if (h && isDirectVideoUrl(h)) {
+          const u = abs(h, base);
+          if (u) pushMedia({ type: 'video', url: u, directVideo: true });
+        }
+      });
+    };
+    collectAtts(clone);
     clone.querySelectorAll('.message-attachments').forEach((box) => box.remove());
-    art.querySelectorAll('.message-attachments a.js-lbImage').forEach((a) => {
-      const u = abs(a.getAttribute('href'), base);
-      if (u && !mediaList.some((m) => m.url === u)) mediaList.push({ type: 'image', url: u });
-    });
+    collectAtts(art);
 
     clone.querySelectorAll('a[href]').forEach((a) => {
       const full = abs(a.getAttribute('href'), base);
@@ -1976,9 +2132,11 @@ function parseThreadPosts(html, base) {
       }
     });
     clone.querySelectorAll('img').forEach((img) => {
-      const raw = img.dataset.url || img.dataset.src || img.getAttribute('src');
-      const full = abs(raw, base);
-      if (full) img.setAttribute('src', full);
+      const info = extractMediaFromImg(img, base);
+      if (info) {
+        img.setAttribute('src', info.thumb || info.url);
+        img.setAttribute('data-orig', info.url);
+      }
     });
 
     sanitize(clone);
@@ -1998,17 +2156,187 @@ function parseThreadPosts(html, base) {
   return { title, opAuthor, last, posts };
 }
 
+/* ───────── HỆ THỐNG TẢI ẢNH / VIDEO NHANH (WEBP CDN + FAST-LANE HOST + AUTH POST BLOB + FALLBACK) ───────── */
 const imgApi = () => cfg.proxy.replace(/proxy$/, 'img');
-const srcFor = (u, m) => m === 'direct' ? u
-  : m === 'wsrv' ? 'https://wsrv.nl/?url=' + encodeURIComponent(u)
-  : m === 'wsrvT' ? 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=420&q=70&output=webp'
-  : imgApi() + '?url=' + encodeURIComponent(u) + '&ref=' + encodeURIComponent(cfg.domain + '/') + (cfg.key ? '&k=' + encodeURIComponent(cfg.key) : '');
-const chainFor = (thumb) => {
-  const m = cfg.img;
+const isXamAuthMedia = (u) => isXamUrl(u) && /\/(?:attachments|proxy\.php)(?:\/|\?|$)/i.test(String(u || ''));
+
+function srcFor(u, m) {
+  if (m === 'direct') return u;
+  if (m === 'wsrv') return 'https://wsrv.nl/?url=' + encodeURIComponent(u);
+  if (m === 'wsrvT') return 'https://wsrv.nl/?url=' + encodeURIComponent(u) + '&w=420&q=75&output=webp&we';
+  return imgApi() + '?url=' + encodeURIComponent(u) + '&ref=' + encodeURIComponent(cfg.domain + '/') + (cfg.key ? '&k=' + encodeURIComponent(cfg.key) : '');
+}
+
+// Ghi nhớ nhanh nguồn tải tốt nhất theo từng host trong phiên (tránh lặp lại lỗi trên cả 40 ảnh cùng host)
+const mediaHostStats = new Map(); // host -> { fails: Map<kind, n>, prefer: kind }
+function recordMediaOutcome(rawUrl, kind, ok) {
+  const h = hostOf(rawUrl).toLowerCase();
+  if (!h || !kind || kind.startsWith('thumb')) return;
+  let st = mediaHostStats.get(h);
+  if (!st) { st = { fails: new Map(), prefer: '' }; mediaHostStats.set(h, st); }
+  if (ok) {
+    if (st.fails.size > 0) st.prefer = kind;
+  } else {
+    st.fails.set(kind, (st.fails.get(kind) || 0) + 1);
+    if (st.prefer === kind) st.prefer = '';
+  }
+}
+
+function buildMediaChain(item, isThumb, modeOverride = null) {
+  const obj = typeof item === 'string' ? { url: item } : (item || {});
+  const url = String(obj.url || '');
+  if (!url) return [];
+  const thumb = obj.thumb && obj.thumb !== url ? String(obj.thumb) : '';
+  const altUrl = obj.altUrl && obj.altUrl !== url ? String(obj.altUrl) : '';
+  const mode = modeOverride || cfg.img || 'auto';
+  const isGif = /\.gif(?:[?#]|$)/i.test(url);
+  const authGated = isXamAuthMedia(url);
+  const hasCk = !!cookieHeader();
+  const steps = [];
+  const seenKey = new Set();
+  const pushStep = (kind, rawTarget, useAuth = false) => {
+    if (!rawTarget) return;
+    const src = useAuth ? '' : srcFor(rawTarget, kind === 'thumbDirect' ? 'direct' : (kind === 'thumbOwn' ? 'own' : kind));
+    const k = `${useAuth ? 'auth' : kind}|${rawTarget}`;
+    if (seenKey.has(k)) return;
+    seenKey.add(k);
+    steps.push({ kind: useAuth ? 'auth' : kind, rawUrl: rawTarget, src, useAuth });
+  };
+
+  // 1. Trong lưới thumbnail: ưu tiên ảnh nhỏ tĩnh (/data/attachments/...) vì nhẹ ~30KB và công khai không cần cookie
+  if (isThumb && thumb) {
+    if (mode === 'own') {
+      pushStep('thumbOwn', thumb);
+      pushStep('thumbDirect', thumb);
+    } else {
+      pushStep('thumbDirect', thumb);
+      pushStep('thumbOwn', thumb);
+    }
+  }
+
+  // 2. Đính kèm diễn đàn cần xác thực (/attachments/, /proxy.php): bỏ qua wsrv.nl (luôn 403), dùng POST /api/img kèm cookie trước!
+  if (authGated) {
+    if (hasCk) pushStep('auth', url, true);
+    pushStep('own', url);
+    pushStep('direct', url);
+  } else {
+    let modes;
+    if (mode === 'own') modes = ['own', 'direct', 'wsrv'];
+    else if (mode === 'direct') modes = ['direct', isThumb && cfg.thumbs && !isGif ? 'wsrvT' : 'wsrv', 'own'];
+    else if (mode === 'wsrv') modes = isThumb && !isGif ? ['wsrvT', 'wsrv', 'direct', 'own'] : ['wsrv', 'direct', 'own'];
+    else modes = isThumb && cfg.thumbs && !isGif ? ['wsrvT', 'direct', 'wsrv', 'own'] : ['direct', 'wsrv', 'own'];
+
+    // Fast-lane: nếu host này đã lỗi nguồn đầu và thành công ở nguồn khác -> đưa nguồn tốt lên đầu ngay
+    const h = hostOf(url).toLowerCase();
+    const st = mediaHostStats.get(h);
+    if (st && st.prefer && modes.includes(st.prefer)) {
+      modes = [st.prefer, ...modes.filter((x) => x !== st.prefer)];
+    } else if (st && st.fails.size) {
+      modes = [...modes].sort((a, b) => ((st.fails.get(a) || 0) >= 2 ? 1 : 0) - ((st.fails.get(b) || 0) >= 2 ? 1 : 0));
+    }
+    for (const m of modes) pushStep(m, url);
+  }
+
+  // 3. Nguồn dự phòng thay thế (VD: proxy.php đã cache trên diễn đàn khi ảnh gốc trên imgur/catbox chết)
+  if (altUrl) {
+    if (isXamAuthMedia(altUrl) && hasCk) pushStep('auth', altUrl, true);
+    pushStep('own', altUrl);
+    pushStep('direct', altUrl);
+  }
+  return steps;
+}
+
+const chainFor = (thumb, item = null) => {
+  if (item) return buildMediaChain(item, thumb);
+  const m = cfg.img || 'auto';
   if (m === 'auto') return thumb && cfg.thumbs ? ['wsrvT', 'direct', 'wsrv', 'own'] : ['direct', 'wsrv', 'own'];
-  if (m === 'wsrv') return thumb ? ['wsrvT', 'wsrv'] : ['wsrv'];
-  return [m];
+  if (m === 'direct') return thumb && cfg.thumbs ? ['direct', 'wsrvT', 'wsrv', 'own'] : ['direct', 'wsrv', 'own'];
+  if (m === 'wsrv') return thumb ? ['wsrvT', 'wsrv', 'direct', 'own'] : ['wsrv', 'direct', 'own'];
+  return ['own', 'direct', 'wsrv'];
 };
+
+// Bộ đệm Blob URL an toàn (LRU tối đa 80 mục) cho ảnh/video đính kèm cần gửi cookie qua POST /api/img
+const authBlobCache = new Map();
+const authBlobPending = new Map();
+async function fetchAuthMediaBlob(rawUrl, signal = null) {
+  if (!rawUrl) return '';
+  if (authBlobCache.has(rawUrl)) {
+    const val = authBlobCache.get(rawUrl);
+    authBlobCache.delete(rawUrl);
+    authBlobCache.set(rawUrl, val);
+    return val;
+  }
+  if (authBlobPending.has(rawUrl)) return authBlobPending.get(rawUrl);
+
+  const p = (async () => {
+    try {
+      const r = await gateFetch(imgApi(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(cfg.key ? { 'x-key': cfg.key } : {}) },
+        body: JSON.stringify({
+          url: rawUrl,
+          ref: cfg.domain + '/',
+          cookie: isXamUrl(rawUrl) ? cookieHeader() : '',
+          ua: cfg.ua || undefined,
+        }),
+      }, 22000, signal);
+      if (!r.ok) return '';
+      const blob = await r.blob();
+      if (!blob || !blob.size) return '';
+      const objUrl = URL.createObjectURL(blob);
+      authBlobCache.set(rawUrl, objUrl);
+      if (authBlobCache.size > 80) {
+        const [oldKey, oldUrl] = authBlobCache.entries().next().value;
+        authBlobCache.delete(oldKey);
+        try { URL.revokeObjectURL(oldUrl); } catch {}
+      }
+      return objUrl;
+    } catch {
+      return '';
+    } finally {
+      authBlobPending.delete(rawUrl);
+    }
+  })();
+  authBlobPending.set(rawUrl, p);
+  return p;
+}
+
+const imgTried = new WeakMap();
+let imgLoadTokenSeq = 0;
+function applyMediaStep(imgEl, item, stepIdx, isThumb, onExhausted = null) {
+  const tried = stepIdx === 0 ? new Set() : (imgTried.get(imgEl) || new Set());
+  imgTried.set(imgEl, tried);
+  if (stepIdx > 0 && imgEl.dataset.mkind && imgEl.dataset.mraw) {
+    tried.add(`${imgEl.dataset.mkind}|${imgEl.dataset.mraw}`);
+  }
+  const chain = buildMediaChain(item, isThumb);
+  const step = chain.find((s) => !tried.has(`${s.kind}|${s.rawUrl}`));
+  if (!step) {
+    if (onExhausted) onExhausted();
+    return false;
+  }
+  tried.add(`${step.kind}|${step.rawUrl}`);
+  const tok = String(++imgLoadTokenSeq);
+  imgEl.dataset.a = String(tried.size);
+  imgEl.dataset.mkind = step.kind;
+  imgEl.dataset.mraw = step.rawUrl;
+  imgEl.dataset.ltok = tok;
+
+  if (step.useAuth) {
+    fetchAuthMediaBlob(step.rawUrl).then((blobUrl) => {
+      if (imgEl.dataset.ltok !== tok) return;
+      if (blobUrl) {
+        imgEl.src = blobUrl;
+      } else {
+        recordMediaOutcome(step.rawUrl, step.kind, false);
+        applyMediaStep(imgEl, item, tried.size, isThumb, onExhausted);
+      }
+    });
+    return true;
+  }
+  imgEl.src = step.src;
+  return true;
+}
 
 /* ───────── QUÉT LƯỚI ẢNH HỖ TRỢ DỪNG & QUÉT TIẾP ───────── */
 async function scrapeThread(input, { fallbackTitle = '', stateObj, cancelled, signal, onTitle, onOpAuthor, onResolvedUrl, onProgress }) {
@@ -2034,7 +2362,7 @@ async function scrapeThread(input, { fallbackTitle = '', stateObj, cancelled, si
             for (const m of (post.mediaList || [])) {
               if (!seen.has(m.url)) {
                 seen.add(m.url);
-                list.push({ type: m.type, url: m.url, page: pNum, author: post.author, postId: post.postId });
+                list.push({ type: m.type, url: m.url, thumb: m.thumb || '', altUrl: m.altUrl || '', poster: m.poster || '', directVideo: !!m.directVideo, page: pNum, author: post.author, postId: post.postId });
               }
             }
           }
@@ -2096,7 +2424,7 @@ async function scrapeThread(input, { fallbackTitle = '', stateObj, cancelled, si
     }
   };
 
-  await Promise.all([worker(), worker(), worker()]);
+  await Promise.all([worker(), worker(), worker(), worker(), worker()]);
 
   if (cancelled()) {
     emit();
@@ -4435,17 +4763,38 @@ function renderReaderPosts(highlightPid = '') {
       <div class="post-media-grid">
         ${p.mediaList.map((m, idx) => {
           const isVid = m.type === 'video';
+          if (isVid) {
+            const pSteps = m.poster ? buildMediaChain({ url: m.poster }, true) : [];
+            const p0 = pSteps[0];
+            const posterHtml = (p0 && !p0.useAuth)
+              ? `<img class="vid-poster" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-a="0" data-mkind="${esc(p0.kind)}" data-mraw="${esc(p0.rawUrl)}" data-poster-url="${esc(m.poster)}" src="${esc(p0.src)}" alt="">`
+              : '';
+            return `
+            <div class="tile vid" data-raw="${esc(m.url)}" data-type="video" data-poster="${esc(m.poster || '')}" data-dvid="${m.directVideo ? '1' : ''}" data-au="${esc(p.author)}" data-pid="${esc(p.postId)}">
+              <div class="tile-head">
+                <span class="tile-ic">${ic('play', 11)}</span>
+                <span class="tile-name" title="${esc(m.url)}">${esc(fileLabel(m.url, idx))}</span>
+              </div>
+              <div class="tile-thumb">
+                ${posterHtml}
+                <span class="vid-play-badge">${ic('play', 22)}</span>
+                <small>${esc(hostOf(m.url))}</small>
+              </div>
+            </div>`;
+          }
+          const steps = buildMediaChain(m, true);
+          const s0 = steps[0] || { kind: 'direct', rawUrl: m.url, src: m.url, useAuth: false };
+          const imgAttrs = s0.useAuth
+            ? `data-auth-init="1" data-a="0" data-mkind="${esc(s0.kind)}" data-mraw="${esc(s0.rawUrl)}"`
+            : `data-a="0" data-mkind="${esc(s0.kind)}" data-mraw="${esc(s0.rawUrl)}" src="${esc(s0.src)}"`;
           return `
-          <div class="tile ${isVid ? 'vid' : ''}" data-raw="${esc(m.url)}" data-type="${m.type}" data-au="${esc(p.author)}" data-pid="${esc(p.postId)}">
+          <div class="tile" data-raw="${esc(m.url)}" data-thumb="${esc(m.thumb || '')}" data-alt="${esc(m.altUrl || '')}" data-type="image" data-au="${esc(p.author)}" data-pid="${esc(p.postId)}">
             <div class="tile-head">
-              <span class="tile-ic">${ic(isVid ? 'play' : 'image', 11)}</span>
+              <span class="tile-ic">${ic('image', 11)}</span>
               <span class="tile-name" title="${esc(m.url)}">${esc(fileLabel(m.url, idx))}</span>
             </div>
-            <div class="tile-thumb">
-              ${isVid
-                ? `${ic('play', 28)}<small>${esc(hostOf(m.url))}</small>`
-                : `<img loading="lazy" decoding="async" referrerpolicy="no-referrer" data-a="0" src="${esc(srcFor(m.url, chainFor(true)[0]))}" alt="">`
-              }
+            <div class="tile-thumb loading">
+              <img loading="lazy" decoding="async" referrerpolicy="no-referrer" ${imgAttrs} alt="">
             </div>
           </div>`;
         }).join('')}
@@ -4470,16 +4819,58 @@ function renderReaderPosts(highlightPid = '') {
       </article>`;
   }).join('');
 
+  // Nạp các ảnh đính kèm cần cookie ngay sau khi vẽ DOM
+  rList.querySelectorAll('img[data-auth-init]').forEach((img) => {
+    img.removeAttribute('data-auth-init');
+    const tile = img.closest('.tile[data-raw]');
+    if (!tile) return;
+    const item = { url: tile.dataset.raw, thumb: tile.dataset.thumb || '', altUrl: tile.dataset.alt || '' };
+    applyMediaStep(img, item, 0, true, () => {
+      tile.classList.add('bad');
+      const th = tile.querySelector('.tile-thumb');
+      if (th) { th.classList.remove('loading'); th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>'; }
+    });
+  });
+
   setupCollapsibleBlockquotes(rList);
 }
+
+rList.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  const th = img.closest('.tile-thumb');
+  if (th) th.classList.remove('loading');
+  if (img.dataset.mraw && img.dataset.mkind) recordMediaOutcome(img.dataset.mraw, img.dataset.mkind, true);
+}, true);
 
 rList.addEventListener('error', (e) => {
   const img = e.target;
   if (img.tagName !== 'IMG' || !R) return;
+  if (img.classList.contains('vid-poster')) {
+    const pu = img.dataset.posterUrl || '';
+    const nextP = (+img.dataset.a || 0) + 1;
+    if (pu) applyMediaStep(img, { url: pu }, nextP, true, () => img.remove());
+    else img.remove();
+    return;
+  }
   const tile = img.closest('.tile[data-raw]');
-  if (!tile) return;
-  const ch = chainFor(true), a = (+img.dataset.a || 0) + 1;
-  if (a < ch.length) { img.dataset.a = a; img.src = srcFor(tile.dataset.raw, ch[a]); }
+  if (!tile) {
+    // Ảnh trích dẫn nội tuyến trong .post-body: tự chuyển sang wsrv/proxy nếu lỗi
+    const orig = img.dataset.orig || img.getAttribute('src') || '';
+    if (!orig) return;
+    const step = (+img.dataset.a || 0) + 1;
+    const item = { url: orig };
+    applyMediaStep(img, item, step, true);
+    return;
+  }
+  if (img.dataset.mraw && img.dataset.mkind) recordMediaOutcome(img.dataset.mraw, img.dataset.mkind, false);
+  const item = { url: tile.dataset.raw, thumb: tile.dataset.thumb || '', altUrl: tile.dataset.alt || '' };
+  const nextStep = (+img.dataset.a || 0) + 1;
+  applyMediaStep(img, item, nextStep, true, () => {
+    tile.classList.add('bad');
+    const th = tile.querySelector('.tile-thumb');
+    if (th) { th.classList.remove('loading'); th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>'; }
+  });
 }, true);
 
 rList.addEventListener('click', (e) => {
@@ -4504,10 +4895,28 @@ rList.addEventListener('click', (e) => {
   const card = e.target.closest('.tile[data-raw]');
   if (card) {
     const url = card.dataset.raw, type = card.dataset.type;
-    if (type === 'video') return openVideo(url);
+    if (card.classList.contains('bad') && type === 'image') {
+      card.classList.remove('bad');
+      const th = card.querySelector('.tile-thumb');
+      if (th) {
+        th.classList.add('loading');
+        th.innerHTML = '<img loading="eager" decoding="async" referrerpolicy="no-referrer" alt="">';
+        const img = th.querySelector('img');
+        const item = { url, thumb: card.dataset.thumb || '', altUrl: card.dataset.alt || '' };
+        applyMediaStep(img, item, 0, true, () => {
+          card.classList.add('bad');
+          th.classList.remove('loading');
+          th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>';
+        });
+      }
+      return;
+    }
+    if (type === 'video') return openVideo(url, { poster: card.dataset.poster || '', directVideo: card.dataset.dvid === '1' });
     const allImgs = [...rList.querySelectorAll('.tile[data-type="image"]')].map((x) => ({
       type: 'image',
       url: x.dataset.raw,
+      thumb: x.dataset.thumb || '',
+      altUrl: x.dataset.alt || '',
       author: x.dataset.au || '',
       postId: x.dataset.pid || '',
       page: R ? R.page : 1,
@@ -4707,6 +5116,11 @@ $('#g-resume').onclick = () => {
 const tileHTML = (it, k) => {
   const label = fileLabel(it.url, k, it.page);
   if (it.type === 'video') {
+    const pSteps = it.poster ? buildMediaChain({ url: it.poster }, true) : [];
+    const p0 = pSteps[0];
+    const posterHtml = (p0 && !p0.useAuth)
+      ? `<img class="vid-poster" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-a="0" data-mkind="${esc(p0.kind)}" data-mraw="${esc(p0.rawUrl)}" data-poster-url="${esc(it.poster)}" src="${esc(p0.src)}" alt="">`
+      : '';
     return `<div class="tile vid" data-k="${k}">
       <div class="tile-head">
         <span class="tile-ic">${ic('play', 10)}</span>
@@ -4714,23 +5128,46 @@ const tileHTML = (it, k) => {
         <button class="tile-act" data-menu="${k}" title="Sao chép link">⋮</button>
       </div>
       <div class="tile-thumb">
-        ${ic('play', 28)}
+        ${posterHtml}
+        <span class="vid-play-badge">${ic('play', 22)}</span>
         <small>${esc(hostOf(it.url))}${it.page ? ` · Tr.${it.page}` : ''}</small>
       </div>
     </div>`;
   }
+  const steps = buildMediaChain(it, true);
+  const s0 = steps[0] || { kind: 'direct', rawUrl: it.url, src: it.url, useAuth: false };
+  const prioAttr = k < 8 ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"';
+  const imgAttrs = s0.useAuth
+    ? `data-auth-init="1" data-a="0" data-mkind="${esc(s0.kind)}" data-mraw="${esc(s0.rawUrl)}"`
+    : `data-a="0" data-mkind="${esc(s0.kind)}" data-mraw="${esc(s0.rawUrl)}" src="${esc(s0.src)}"`;
   return `<div class="tile" data-k="${k}">
     <div class="tile-head">
       <span class="tile-ic">${ic('image', 11)}</span>
       <span class="tile-name" title="${esc(it.author ? `${it.author} · Trang ${it.page}` : label)}">${esc(label)}</span>
       <button class="tile-act" data-menu="${k}" title="Sao chép link ảnh">⋮</button>
     </div>
-    <div class="tile-thumb">
-      <img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt="" data-a="0" src="${esc(srcFor(it.url, chainFor(true)[0]))}">
+    <div class="tile-thumb loading">
+      <img ${prioAttr} decoding="async" referrerpolicy="no-referrer" alt="" ${imgAttrs}>
       ${it.page ? `<span class="tile-pg">Tr.${it.page}</span>` : ''}
     </div>
   </div>`;
 };
+
+function hydrateGalleryAuthTiles() {
+  if (!G) return;
+  grid.querySelectorAll('img[data-auth-init]').forEach((img) => {
+    img.removeAttribute('data-auth-init');
+    const t = img.closest('.tile');
+    if (!t) return;
+    const it = G.view[+t.dataset.k];
+    if (!it) return;
+    applyMediaStep(img, it, 0, true, () => {
+      t.classList.add('bad');
+      const th = t.querySelector('.tile-thumb');
+      if (th) { th.classList.remove('loading'); th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>'; }
+    });
+  });
+}
 
 function flushGalleryBatch(expectedTok) {
   if (!G || expectedTok !== gTok) return;
@@ -4741,6 +5178,7 @@ function flushGalleryBatch(expectedTok) {
     for (let k = G.rendered; k < end; k++) h += tileHTML(G.view[k], k);
     grid.insertAdjacentHTML('beforeend', h);
     G.rendered = end;
+    hydrateGalleryAuthTiles();
   }
   if (G.rendered < G.view.length) {
     gRaf = requestAnimationFrame(() => flushGalleryBatch(expectedTok));
@@ -4816,17 +5254,32 @@ $('#g-save').onclick = () => { if (G) toggleSaveThread(G.url, G.title); };
 const copyText = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast('Không sao chép được'); } };
 $('#g-copy').onclick = () => { if (!G) return; const l = G.view.filter((i) => i.type === 'image').map((i) => i.url); l.length ? copyText(l.join('\n'), `Đã sao chép ${l.length} link ảnh`) : toast('Chưa có ảnh'); };
 
+grid.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  const th = img.closest('.tile-thumb');
+  if (th) th.classList.remove('loading');
+  if (img.dataset.mraw && img.dataset.mkind) recordMediaOutcome(img.dataset.mraw, img.dataset.mkind, true);
+}, true);
+
 grid.addEventListener('error', (e) => {
   const img = e.target; if (img.tagName !== 'IMG' || !G) return;
+  if (img.classList.contains('vid-poster')) {
+    const pu = img.dataset.posterUrl || '';
+    const nextP = (+img.dataset.a || 0) + 1;
+    if (pu) applyMediaStep(img, { url: pu }, nextP, true, () => img.remove());
+    else img.remove();
+    return;
+  }
   const t = img.closest('.tile'); if (!t) return;
   const it = G.view[+t.dataset.k]; if (!it) return;
-  const ch = chainFor(true), a = +img.dataset.a + 1;
-  if (a < ch.length) { img.dataset.a = a; img.src = srcFor(it.url, ch[a]); }
-  else {
+  if (img.dataset.mraw && img.dataset.mkind) recordMediaOutcome(img.dataset.mraw, img.dataset.mkind, false);
+  const nextStep = (+img.dataset.a || 0) + 1;
+  applyMediaStep(img, it, nextStep, true, () => {
     t.classList.add('bad');
     const th = t.querySelector('.tile-thumb');
-    if (th) th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>';
-  }
+    if (th) { th.classList.remove('loading'); th.innerHTML = ic('image', 22) + '<span>Lỗi ảnh · chạm thử lại</span>'; }
+  });
 }, true);
 
 grid.addEventListener('click', (e) => {
@@ -4840,8 +5293,8 @@ grid.addEventListener('click', (e) => {
   const t = e.target.closest('.tile'); if (!t || !G) return;
   const k = +t.dataset.k, it = G.view[k];
   if (!it) return;
-  if (t.classList.contains('bad')) { t.outerHTML = tileHTML(it, k); return; }
-  if (it.type === 'video') return openVideo(it.url);
+  if (t.classList.contains('bad')) { t.outerHTML = tileHTML(it, k); hydrateGalleryAuthTiles(); return; }
+  if (it.type === 'video') return openVideo(it.url, { poster: it.poster || '', directVideo: !!it.directVideo });
   const imgs = G.view
     .filter((x) => x.type === 'image')
     .map((x) => ({ ...x, threadUrl: G.url, threadTitle: G.title }));
@@ -4851,7 +5304,8 @@ grid.addEventListener('click', (e) => {
 
 /* ───────── LIGHTBOX (ZOOM CUỘN CHUỘT + NHẢY TỚI BÀI VIẾT + PINCH + DOUBLE TAP + VUỐT XUỐNG ĐỂ ĐÓNG) ───────── */
 const lb = $('#lb'), lbImg = $('#lb-img'), stage = $('#lb-stage');
-const L = { list: [], i: 0, s: 1, x: 0, y: 0 };
+const L = { list: [], i: 0, s: 1, x: 0, y: 0, stallTm: null };
+const clearLbWatchdog = () => { if (L.stallTm) { clearTimeout(L.stallTm); L.stallTm = null; } };
 const applyT = (anim) => {
   lbImg.style.transition = anim ? 'transform .2s cubic-bezier(.2,.8,.2,1)' : 'none';
   lbImg.style.transform = `translate(${L.x}px,${L.y}px) scale(${L.s})`;
@@ -4874,13 +5328,30 @@ const zoomTo = (nextScale, cx = null, cy = null, anim = false) => {
   applyT(anim);
 };
 
+function startLbStep(it, stepIdx) {
+  clearLbWatchdog();
+  $('#lb-spin').hidden = false;
+  const ok = applyMediaStep(lbImg, it, stepIdx, false, () => {
+    clearLbWatchdog();
+    $('#lb-spin').hidden = true;
+    toast('Không tải được ảnh này');
+  });
+  if (!ok) return;
+  const expectedTok = lbImg.dataset.ltok;
+  // Nếu nguồn hiện tại treo quá 6s không phản hồi -> tự động chuyển sang nguồn kế tiếp trong chuỗi
+  L.stallTm = setTimeout(() => {
+    if (lb.hidden || lbImg.dataset.ltok !== expectedTok || (lbImg.complete && lbImg.naturalWidth > 0)) return;
+    if (lbImg.dataset.mraw && lbImg.dataset.mkind) recordMediaOutcome(lbImg.dataset.mraw, lbImg.dataset.mkind, false);
+    startLbStep(it, stepIdx + 1);
+  }, 6000);
+}
+
 function showLB(i) {
   if (!L.list.length) return;
   L.i = clamp(i, 0, L.list.length - 1);
   resetZoom(false);
-  const it = L.list[L.i], ch = chainFor(false);
-  lbImg.dataset.a = 0;
-  lbImg.src = srcFor(it.url, ch[0]);
+  const it = L.list[L.i];
+  startLbStep(it, 0);
   $('#lb-n').textContent = `${L.i + 1} / ${L.list.length}`;
   const capParts = [fileLabel(it.url, L.i, it.page), it.author ? `👤 ${it.author}` : '', it.page ? `Trang ${it.page}` : ''].filter(Boolean);
   $('#lb-cap').textContent = capParts.join(' · ');
@@ -4892,7 +5363,15 @@ function showLB(i) {
     $('#lb-jump-txt').textContent = it.page ? `Xem bài · Tr.${it.page}` : 'Xem bài viết';
   }
 
-  [L.i - 1, L.i + 1].forEach((j) => { if (L.list[j]) new Image().src = srcFor(L.list[j].url, ch[0]); });
+  // Nạp trước ảnh lân cận (trước 1, sau 2) để lướt mượt không phải chờ
+  [L.i - 1, L.i + 1, L.i + 2].forEach((j) => {
+    const nxt = L.list[j];
+    if (!nxt) return;
+    const s0 = buildMediaChain(nxt, false)[0];
+    if (!s0) return;
+    if (s0.useAuth) fetchAuthMediaBlob(s0.rawUrl).catch(() => {});
+    else { const pre = new Image(); pre.referrerPolicy = 'no-referrer'; pre.src = s0.src; }
+  });
 }
 
 function openLB(list, i) {
@@ -4902,7 +5381,7 @@ function openLB(list, i) {
   lb.hidden = false;
   syncBodyLock();
   showLB(i);
-  pushOv(() => { lb.hidden = true; lbImg.removeAttribute('src'); });
+  pushOv(() => { clearLbWatchdog(); $('#lb-spin').hidden = true; lb.hidden = true; lbImg.removeAttribute('src'); });
 }
 
 $('#lb-jump-post').onclick = () => {
@@ -4926,11 +5405,17 @@ $('#lb-jump-post').onclick = () => {
   }, 60);
 };
 
+lbImg.addEventListener('load', () => {
+  clearLbWatchdog();
+  $('#lb-spin').hidden = true;
+  if (lbImg.dataset.mraw && lbImg.dataset.mkind) recordMediaOutcome(lbImg.dataset.mraw, lbImg.dataset.mkind, true);
+});
+
 lbImg.addEventListener('error', () => {
   if (lb.hidden || !L.list[L.i]) return;
-  const ch = chainFor(false), a = +lbImg.dataset.a + 1;
-  if (a < ch.length) { lbImg.dataset.a = a; lbImg.src = srcFor(L.list[L.i].url, ch[a]); }
-  else toast('Không tải được ảnh này');
+  clearLbWatchdog();
+  if (lbImg.dataset.mraw && lbImg.dataset.mkind) recordMediaOutcome(lbImg.dataset.mraw, lbImg.dataset.mkind, false);
+  startLbStep(L.list[L.i], (+lbImg.dataset.a || 0) + 1);
 });
 
 $('#lb-close').onclick = uiBack;
@@ -4946,9 +5431,19 @@ $('#lb-dl').onclick = async () => {
   const btn = $('#lb-dl'); btn.innerHTML = '<div class="spin"></div>';
   try {
     let blob;
-    const modes = cfg.img === 'own' ? ['own', 'wsrv'] : ['wsrv', 'own'];
-    for (const m of modes) {
-      try { const r = await fetch(srcFor(it.url, m)); if (r.ok) { blob = await r.blob(); break; } } catch {}
+    if (isXamAuthMedia(it.url) && cookieHeader()) {
+      const r = await gateFetch(imgApi(), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(cfg.key ? { 'x-key': cfg.key } : {}) },
+        body: JSON.stringify({ url: it.url, ref: cfg.domain + '/', cookie: cookieHeader(), ua: cfg.ua || undefined }),
+      }, 22000);
+      if (r.ok) blob = await r.blob();
+    }
+    if (!blob) {
+      const modes = cfg.img === 'own' ? ['own', 'wsrv'] : ['wsrv', 'own'];
+      for (const m of modes) {
+        try { const r = await fetch(srcFor(it.url, m)); if (r.ok) { blob = await r.blob(); break; } } catch {}
+      }
     }
     if (!blob) throw new Error('x');
     const name = (it.url.split(/[?#]/)[0].split('/').pop() || 'anh').replace(/[^\w.\-]/g, '_');
@@ -5081,15 +5576,186 @@ addEventListener('keydown', (e) => {
   stage.addEventListener('pointercancel', end);
 }
 
-/* ───────── VIDEO MODAL ───────── */
-function openVideo(u) {
-  const body = $('#vm-body'); $('#vm-open').href = u;
-  body.innerHTML = VID.test(u)
-    ? `<video src="${esc(u)}" controls autoplay playsinline></video>`
-    : `<iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" src="${esc(u)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
-  $('#vm').hidden = false;
-  syncBodyLock();
-  pushOv(() => { $('#vm').hidden = true; body.innerHTML = ''; });
+/* ───────── VIDEO MODAL (TỰ ĐỘNG CHUYỂN PROXY RANGE / PHIÊN ĐĂNG NHẬP & CHỐNG TREO) ───────── */
+const VM_MODE_LABEL = {
+  direct: 'Nguồn: Trực tiếp',
+  proxy: 'Nguồn: Proxy Vercel',
+  auth: 'Nguồn: Phiên đăng nhập',
+};
+
+function buildVideoModes(u) {
+  if (isXamAuthMedia(u)) return cookieHeader() ? ['auth', 'proxy', 'direct'] : ['proxy', 'direct'];
+  const st = mediaHostStats.get(hostOf(u).toLowerCase());
+  if (cfg.img === 'own' || (st && st.prefer === 'own')) return ['proxy', 'direct'];
+  return ['direct', 'proxy'];
+}
+
+let vmSeq = 0;
+let vmStallTm = null;
+let vmAc = null;
+let vmState = null;
+
+function stopVideoPlayback() {
+  vmSeq++;
+  if (vmStallTm) { clearTimeout(vmStallTm); vmStallTm = null; }
+  if (vmAc) { try { vmAc.abort(); } catch {} vmAc = null; }
+  const body = $('#vm-body');
+  const v = body.querySelector('video');
+  if (v) {
+    try { v.pause(); } catch {}
+    v.removeAttribute('src');
+    try { v.load(); } catch {}
+  }
+  body.innerHTML = '';
+  $('#vm-spin').hidden = true;
+}
+
+function startVideoMode(mode, { manual = false } = {}) {
+  if (!vmState) return;
+  const { url, poster, modes, tried } = vmState;
+  vmState.mode = mode;
+  tried.add(mode);
+
+  const seq = ++vmSeq;
+  if (vmStallTm) { clearTimeout(vmStallTm); vmStallTm = null; }
+  if (vmAc) { try { vmAc.abort(); } catch {} }
+  vmAc = new AbortController();
+
+  const modeBtn = $('#vm-mode');
+  modeBtn.hidden = modes.length < 2;
+  modeBtn.textContent = VM_MODE_LABEL[mode] || 'Đổi nguồn';
+
+  const spin = $('#vm-spin');
+  const spinTxt = $('#vm-spin-txt');
+  spin.hidden = false;
+  spinTxt.textContent = mode === 'proxy'
+    ? 'Đang phát qua Proxy Vercel…'
+    : (mode === 'auth' ? 'Đang tải video từ phiên đăng nhập…' : 'Đang tải video…');
+
+  const body = $('#vm-body');
+  const oldVid = body.querySelector('video');
+  if (oldVid) {
+    try { oldVid.pause(); } catch {}
+    oldVid.removeAttribute('src');
+    try { oldVid.load(); } catch {}
+  }
+  body.innerHTML = '';
+
+  const v = document.createElement('video');
+  v.controls = true;
+  v.autoplay = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  if (poster) v.poster = poster;
+  body.appendChild(v);
+
+  let settled = false;
+  const finishReady = () => {
+    if (seq !== vmSeq || settled) return;
+    settled = true;
+    if (vmStallTm) { clearTimeout(vmStallTm); vmStallTm = null; }
+    spin.hidden = true;
+    recordMediaOutcome(url, mode === 'proxy' ? 'own' : mode, true);
+  };
+
+  const failOrFallback = (reason) => {
+    if (seq !== vmSeq || settled) return;
+    settled = true;
+    if (vmStallTm) { clearTimeout(vmStallTm); vmStallTm = null; }
+    recordMediaOutcome(url, mode === 'proxy' ? 'own' : mode, false);
+
+    const nextMode = modes.find((m) => !tried.has(m));
+    if (nextMode) {
+      toast(nextMode === 'proxy'
+        ? '⚡ Chuyển sang Proxy Vercel để phát video mượt hơn…'
+        : '⚡ Đang thử nguồn phát video dự phòng…');
+      startVideoMode(nextMode);
+      return;
+    }
+
+    spin.hidden = true;
+    body.innerHTML = `<div class="vm-err">
+      <i data-ic="alert-triangle" data-s="30"></i>
+      <b>Không phát được video trực tiếp</b>
+      <p>${esc(reason || 'Máy chủ gốc chặn phát trực tuyến hoặc định dạng video không tương thích trình duyệt.')}</p>
+      <div class="row gap" style="justify-content:center;flex-wrap:wrap">
+        <button class="btn sm2" data-vm-retry style="width:auto;padding:0 16px">Thử lại qua Proxy</button>
+        <a class="btn soft sm2" href="${esc(url)}" target="_blank" rel="noopener noreferrer" style="width:auto;padding:0 16px;text-decoration:none;display:inline-flex;align-items:center">Mở tab mới</a>
+      </div>
+    </div>`;
+    hydrateIcons(body);
+    const retryBtn = body.querySelector('[data-vm-retry]');
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        if (!vmState) return;
+        vmState.tried.clear();
+        startVideoMode('proxy', { manual: true });
+      };
+    }
+  };
+
+  v.addEventListener('loadeddata', finishReady, { once: true });
+  v.addEventListener('canplay', finishReady, { once: true });
+  v.addEventListener('playing', finishReady, { once: true });
+  v.addEventListener('error', () => failOrFallback('Không thể tải luồng video từ nguồn này.'));
+
+  // Nếu video đứng quá 8 giây mà chưa có khung hình đầu tiên -> tự động chuyển nguồn dự phòng
+  vmStallTm = setTimeout(() => {
+    if (seq === vmSeq && !settled && v.readyState < 2) {
+      failOrFallback('Video tải quá chậm ở nguồn hiện tại.');
+    }
+  }, mode === 'auth' ? 18000 : 8000);
+
+  if (mode === 'auth') {
+    fetchAuthMediaBlob(url, vmAc.signal).then((blobUrl) => {
+      if (seq !== vmSeq || settled) return;
+      if (blobUrl) {
+        v.src = blobUrl;
+        v.play().catch(() => {});
+      } else {
+        failOrFallback('Không tải được video đính kèm từ phiên đăng nhập.');
+      }
+    });
+  } else {
+    v.src = mode === 'proxy' ? srcFor(url, 'own') : url;
+    if (manual) v.play().catch(() => {});
+  }
+}
+
+$('#vm-mode').onclick = () => {
+  if (!vmState || vmState.modes.length < 2) return;
+  const idx = vmState.modes.indexOf(vmState.mode);
+  const next = vmState.modes[(idx + 1) % vmState.modes.length];
+  startVideoMode(next, { manual: true });
+};
+
+function openVideo(u, opts = {}) {
+  const body = $('#vm-body');
+  const modeBtn = $('#vm-mode');
+  $('#vm-open').href = u;
+  stopVideoPlayback();
+
+  const isVid = !!(opts && opts.directVideo) || isDirectVideoUrl(u) || VID.test(u);
+  if (isVid) {
+    const modes = buildVideoModes(u);
+    vmState = { url: u, poster: (opts && opts.poster) || '', modes, mode: modes[0], tried: new Set() };
+    $('#vm').hidden = false;
+    syncBodyLock();
+    startVideoMode(modes[0]);
+  } else {
+    vmState = null;
+    modeBtn.hidden = true;
+    $('#vm-spin').hidden = true;
+    body.innerHTML = `<iframe sandbox="allow-scripts allow-same-origin allow-presentation allow-popups" src="${esc(u)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe>`;
+    $('#vm').hidden = false;
+    syncBodyLock();
+  }
+  pushOv(() => {
+    stopVideoPlayback();
+    vmState = null;
+    modeBtn.hidden = true;
+    $('#vm').hidden = true;
+  });
 }
 $('#vm-close').onclick = uiBack;
 
@@ -5250,7 +5916,7 @@ function buildBackupPayload(includeSecrets = false) {
   }
   return {
     app: 'xam-reader',
-    version: '2.4',
+    version: '2.5',
     exportedAt: new Date().toISOString(),
     settings,
     data: {
@@ -5392,8 +6058,11 @@ $('#clr-hist').onclick = () => {
 };
 $('#clr-jar').onclick = () => { jar = {}; cachedXfToken = ''; store.set('jar', jar); toast('Đã xóa cookie phiên'); };
 
-if (localStorage.getItem('xr.img') === null) set('img', 'direct');
-if (localStorage.getItem('xr.thumbs') === null) set('thumbs', false);
+if (!store.get('v25_media_migrated', false)) {
+  if (cfg.img === 'direct') set('img', 'auto');
+  if (cfg.thumbs === false) set('thumbs', true);
+  store.set('v25_media_migrated', true);
+}
 
 loadSettings();
 renderHist();
