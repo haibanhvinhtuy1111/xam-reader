@@ -1,0 +1,9 @@
+node_modules/
+_site/
+.netlify/
+.vercel/
+Payload/
+*.ipa
+ios-app/build/
+ios-app/XamReader.xcodeproj/
+.DS_Store
