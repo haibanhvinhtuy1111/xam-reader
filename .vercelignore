@@ -17,5 +17,9 @@ ios
 ios-app
 android
 .expo
+netlify.toml
+netlify
+scripts
+_site
 *.ipa
 .DS_Store
