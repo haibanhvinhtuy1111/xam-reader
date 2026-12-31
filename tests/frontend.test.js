@@ -327,13 +327,10 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
     const h = hostOf(u).toLowerCase();
     return !h || h === hostOf(cfg.domain).toLowerCase() || /(^|\.)(xamvn|xamvl)\./i.test(h);
   };
-  const isXamAuthMedia = (u) => isXamUrl(u) && /\/(?:attachments|proxy\.php)(?:\/|\?|$)/i.test(String(u || ''));
-
   const sandbox = {
     cfg,
     hostOf,
     isXamUrl,
-    isXamAuthMedia,
     imgApi: () => '/api/img',
     cookieHeader: () => mockCookie,
     mediaHostStats: new Map(),
@@ -350,6 +347,7 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
       'decodeXfProxyImageUrl',
       'isPlaceholderImgUrl',
       'pickFirstSrcsetUrl',
+      'isXamAuthMedia',
       'srcFor',
       'recordMediaOutcome',
       'buildMediaChain',
@@ -379,20 +377,31 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
   assert.equal(sandbox.isPlaceholderImgUrl('https://cdn.example/photo.jpg'), false);
   assert.equal(sandbox.pickFirstSrcsetUrl('https://cdn.example/a-400.jpg 400w, https://cdn.example/a-800.jpg 800w'), 'https://cdn.example/a-400.jpg');
 
-  // 4. Auth-gated XenForo attachment: grid uses public /data/attachments/ thumb first, then auth POST, NEVER wsrv.nl!
+  // 4. Xamvn attachment & public media: grid uses /api/img (thumbOwn) first to pass Cloudflare/ISP blocks, NEVER wsrv.nl!
   const attItem = {
     url: 'https://xamvn.help/attachments/secret-jpg.555/',
     thumb: 'https://xamvn.help/data/attachments/0/555-abc.jpg',
   };
   const gridAttChain = [...sandbox.buildMediaChain(attItem, true)];
-  assert.equal(gridAttChain[0].kind, 'thumbDirect');
+  assert.equal(gridAttChain[0].kind, 'thumbOwn');
   assert.equal(gridAttChain[0].rawUrl, attItem.thumb);
-  assert.equal(gridAttChain[1].kind, 'thumbOwn');
+  assert.equal(gridAttChain[1].kind, 'thumbDirect');
   assert.equal(gridAttChain[2].kind, 'auth');
   assert.equal(gridAttChain[2].useAuth, true);
-  assert.ok(gridAttChain.every((s) => s.kind !== 'wsrv' && s.kind !== 'wsrvT'), 'Auth attachments MUST skip wsrv.nl');
+  assert.ok(gridAttChain.every((s) => s.kind !== 'wsrv' && s.kind !== 'wsrvT'), 'Xamvn media MUST skip wsrv.nl');
 
-  // Fullscreen on auth attachment starts directly with auth POST
+  // Public Xamvn image (/data/attachments/...) goes straight to own -> direct (never wsrv.nl)
+  const pubXamChain = [...sandbox.buildMediaChain({ url: 'https://xamvn.help/data/attachments/0/123.jpg' }, true)];
+  assert.deepEqual(pubXamChain.map((s) => s.kind), ['own', 'direct']);
+
+  // Guest xf_csrf cookie alone MUST NOT trigger uncached POST auth mode
+  mockCookie = 'xf_csrf=guest_token_only';
+  const guestAttChain = [...sandbox.buildMediaChain(attItem, false)];
+  assert.equal(guestAttChain[0].kind, 'own');
+  assert.ok(guestAttChain.every((s) => !s.useAuth), 'Guest xf_csrf alone must not force POST auth');
+  mockCookie = 'xf_user=1%2Cabc';
+
+  // Fullscreen on logged-in auth attachment starts directly with auth POST
   const fullAttChain = [...sandbox.buildMediaChain(attItem, false)];
   assert.equal(fullAttChain[0].kind, 'auth');
   assert.equal(fullAttChain[0].useAuth, true);
@@ -411,17 +420,16 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
   assert.deepEqual(directChain.map((s) => s.kind), ['direct', 'wsrvT', 'own']);
   cfg.img = 'auto';
 
-  // 6. Per-host fast-lane promotes working source to slot 0 after failures on that host
+  // 6. Per-host fast-lane promotes working source to slot 0 after failures on that host (including normalized thumb/wsrv variants)
   sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'wsrvT', false);
   sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'direct', false);
   sandbox.recordMediaOutcome('https://slow.host/1.jpg', 'own', true);
   const fastChain = [...sandbox.buildMediaChain({ url: 'https://slow.host/2.jpg' }, true)];
   assert.equal(fastChain[0].kind, 'own', 'Fast-lane should promote working source for same host');
+  assert.ok(!fastChain.some((s) => s.kind === 'wsrv'), 'Should skip duplicate wsrv after wsrvT failed on host');
 
   // 7. Regression guard: mid-retry host reordering MUST NOT skip 'own' fallback!
   sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrvT', false);
-  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrvT', false);
-  sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrv', false);
   sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'wsrv', false);
   sandbox.recordMediaOutcome('https://mixed.host/a.jpg', 'direct', false);
   sandbox.recordMediaOutcome('https://mixed.host/poster.jpg', 'direct', true); // sets prefer='direct'
@@ -436,10 +444,13 @@ test('media helpers (v2.5): video URL detection, proxy.php decode, auth attachme
   assert.ok(triedKinds.includes('own'), `Expected fallback to try 'own' despite host re-sort, got: ${triedKinds.join(',')}`);
   assert.equal(new Set(triedKinds).size, triedKinds.length, 'Must not repeat already-tried sources');
 
-  // 8. Video mode planning
+  // 8. Video mode planning: Xamvn videos & attachments prefer Range-chunked proxy first, with auth fallback when logged in
   assert.deepEqual([...sandbox.buildVideoModes('https://cdn.example/v.mp4')], ['direct', 'proxy']);
   assert.deepEqual([...sandbox.buildVideoModes('https://slow.host/v.mp4')], ['proxy', 'direct']);
-  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['auth', 'proxy', 'direct']);
+  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/data/video/12/clip.mp4')], ['proxy', 'direct']);
+  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['proxy', 'auth', 'direct']);
+  mockCookie = 'xf_csrf=guest_only';
+  assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['proxy', 'direct']);
   mockCookie = '';
   assert.deepEqual([...sandbox.buildVideoModes('https://xamvn.help/attachments/clip-mp4.99/')], ['proxy', 'direct']);
 });
