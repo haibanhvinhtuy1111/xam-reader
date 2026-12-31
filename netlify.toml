@@ -8,6 +8,7 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["impit"]
   included_files = ["domain.json", "api/**"]
 
 [[redirects]]

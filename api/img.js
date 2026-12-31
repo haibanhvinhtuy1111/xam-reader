@@ -8,6 +8,8 @@ const {
   sanitizeHeaderValue,
   sameSiteHost,
   createAbortGuard,
+  tlsFetch,
+  getTlsInfo,
 } = require('./_lib');
 
 const MAX_HOPS = 5;
@@ -20,6 +22,8 @@ const SAFE_MEDIA_CT_RE = /^(image|video|audio)\/|^(?:application|binary)\/octet-
  * Tải ảnh/video/audio kèm Referer hợp lệ của diễn đàn, hỗ trợ Range, bảo vệ SSRF & Cache an toàn.
  */
 module.exports = async (req, res) => {
+  res.setHeader('X-TLS-Engine', getTlsInfo().label);
+
   if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'POST') {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(405).end('Chỉ hỗ trợ GET/HEAD/POST');
@@ -43,7 +47,7 @@ module.exports = async (req, res) => {
   const url = req.method === 'POST' ? bodyObj.url : q.url;
   const ref = req.method === 'POST' ? bodyObj.ref : q.ref;
   const rawCookie = req.method === 'POST' ? sanitizeHeaderValue(bodyObj.cookie || '', 4096) : '';
-  const ua = (req.method === 'POST' && bodyObj.ua ? sanitizeHeaderValue(bodyObj.ua, 512) : '') || UA;
+  const customUa = (req.method === 'POST' && bodyObj.ua) ? sanitizeHeaderValue(bodyObj.ua, 512) : '';
   const providedKey = q.k || (req.headers && req.headers['x-key']);
   if (!authorized(providedKey)) {
     res.setHeader('Cache-Control', 'no-store');
@@ -63,28 +67,28 @@ module.exports = async (req, res) => {
       const u = await assertPublic(cur);
       if (hop === 0) initialHost = u.hostname;
       const isSameSite = sameSiteHost(initialHost, u.hostname);
-      const headers = {
-        'user-agent': ua,
-        'accept': 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8',
-        'referer': safeReferer(ref, u.origin + '/'),
-        'sec-fetch-mode': 'no-cors',
-        'sec-fetch-site': isSameSite ? 'same-origin' : 'cross-site',
-      };
-
-      // Chỉ gửi cookie trên POST và trong phạm vi same-site để không rò rỉ khi redirect sang miền ngoài
-      if (rawCookie && isSameSite) {
-        headers.cookie = rawCookie;
-      }
 
       // Chỉ chuyển tiếp header Range đúng chuẩn để Safari/iOS tua video mượt mà
       const reqRange = req.headers && req.headers.range;
-      if (typeof reqRange === 'string' && SAFE_RANGE_RE.test(reqRange.trim())) {
-        headers.range = reqRange.trim();
-      }
+      const range = (typeof reqRange === 'string' && SAFE_RANGE_RE.test(reqRange.trim()))
+        ? reqRange.trim()
+        : '';
+      const isVideoLike = Boolean(range) || /\.(?:mp4|webm|m3u8|m4s|ts|mov)(?:[?#]|$)/i.test(u.pathname);
 
-      r = await fetch(u, {
+      r = await tlsFetch(u, {
         method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-        headers,
+        headerSpec: {
+          kind: 'media',
+          customUa,
+          fallbackUa: UA,
+          referer: safeReferer(ref, u.origin + '/'),
+          secFetchDest: isVideoLike ? 'video' : 'image',
+          secFetchMode: 'no-cors',
+          secFetchSite: isSameSite ? 'same-origin' : 'cross-site',
+          // Chỉ gửi cookie trên POST và trong phạm vi same-site để không rò rỉ khi redirect sang miền ngoài
+          cookie: (rawCookie && isSameSite) ? rawCookie : '',
+          range,
+        },
         redirect: 'manual',
         signal: guard.signal,
       });

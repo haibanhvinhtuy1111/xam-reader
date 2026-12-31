@@ -8,6 +8,8 @@ const {
   getSetCookies,
   parseSetCookie,
   createAbortGuard,
+  tlsFetch,
+  getTlsInfo,
 } = require('./_lib');
 
 const MAX_BODY_BYTES = 4_200_000;
@@ -75,6 +77,7 @@ async function readTextLimited(response, maxBytes) {
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Vary', 'X-Key');
+  res.setHeader('X-TLS-Engine', getTlsInfo().label);
 
   if (req.method !== 'POST') return res.status(405).json({ error: 'Chỉ nhận POST' });
   if (!authorized(req.headers['x-key'])) {
@@ -110,7 +113,7 @@ module.exports = async (req, res) => {
     let cur = String(b.url || '').trim();
     if (!cur) throw new HttpError(400, 'Thiếu địa chỉ URL');
 
-    const ua = sanitizeHeaderValue(b.ua || UA, 512) || UA;
+    const customUa = b.ua ? sanitizeHeaderValue(b.ua, 512) : '';
     const contentType = sanitizeHeaderValue(b.contentType || 'application/x-www-form-urlencoded', 256) || 'application/x-www-form-urlencoded';
     let customReferer = '';
     if (b.referer) {
@@ -133,46 +136,30 @@ module.exports = async (req, res) => {
       const isGoogleCse = u.hostname === 'cse.google.com' || (u.hostname === 'www.google.com' && u.pathname.startsWith('/cse/'));
 
       const isColdGet = hop === 0 && method === 'GET';
-      const headers = isGoogleCse ? {
-        'user-agent': ua,
-        'accept': '*/*',
-        'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-        'sec-fetch-dest': 'script',
-        'sec-fetch-mode': 'no-cors',
-        'sec-fetch-site': 'cross-site',
-        'referer': customReferer || 'https://cse.google.com/',
-      } : {
-        'user-agent': ua,
-        'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
-        'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-        'upgrade-insecure-requests': '1',
-        'sec-fetch-dest': 'document',
-        'sec-fetch-mode': 'navigate',
-        'sec-fetch-site': isColdGet ? 'none' : (isSameSite ? 'same-origin' : 'cross-site'),
-        'sec-fetch-user': '?1',
-      };
-      if (!isGoogleCse) {
-        if (hop === 0 && customReferer) {
-          headers.referer = customReferer;
-        } else if (!isColdGet) {
-          headers.referer = isSameOriginAsPrev ? `${u.origin}/` : (isSameSite ? `${prevOrigin}/` : `${u.origin}/`);
-        }
+      let referer = '';
+      if (isGoogleCse) {
+        referer = customReferer || 'https://cse.google.com/';
+      } else if (hop === 0 && customReferer) {
+        referer = customReferer;
+      } else if (!isColdGet) {
+        referer = isSameOriginAsPrev ? `${u.origin}/` : (isSameSite ? `${prevOrigin}/` : `${u.origin}/`);
       }
 
       // Chỉ gửi cookie trong cùng site gốc để tránh rò rỉ phiên đăng nhập khi redirect sang miền ngoài
-      if (isSameSite && Object.keys(jar).length) {
-        const ckStr = serCk(jar);
-        if (ckStr) headers.cookie = ckStr;
-      }
+      const cookie = (isSameSite && Object.keys(jar).length) ? serCk(jar) : '';
 
-      if (body !== undefined) {
-        headers['content-type'] = contentType;
-        headers['origin'] = u.origin;
-      }
-
-      const r = await fetch(u, {
+      const r = await tlsFetch(u, {
         method,
-        headers,
+        headerSpec: {
+          kind: isGoogleCse ? 'script' : 'document',
+          customUa,
+          fallbackUa: UA,
+          secFetchSite: isGoogleCse ? 'cross-site' : (isColdGet ? 'none' : (isSameSite ? 'same-origin' : 'cross-site')),
+          referer,
+          cookie,
+          contentType: body !== undefined ? contentType : '',
+          origin: body !== undefined ? u.origin : '',
+        },
         body,
         redirect: 'manual',
         signal: guard.signal,

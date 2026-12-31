@@ -1,5 +1,5 @@
 // api/forum.js - CommonJS Serverless function lấy danh sách chủ đề theo Box (không phụ thuộc cheerio)
-const { UA, HttpError, assertPublic, authorized, createAbortGuard } = require('./_lib');
+const { UA, HttpError, assertPublic, authorized, createAbortGuard, tlsFetch, getTlsInfo } = require('./_lib');
 
 let staticDomainCfg = { domain: 'https://xamvn.help', fallbacks: [] };
 try {
@@ -234,15 +234,13 @@ async function fetchWithFallback(paths, mirrors, signal) {
         for (let hop = 0; hop < 4; hop++) {
           const target = await assertPublic(cur);
           finalTarget = target;
-          res = await fetch(target, {
-            headers: {
-              'user-agent': UA,
-              'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-              'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-              'referer': `${target.origin}/`,
-              'sec-fetch-dest': 'document',
-              'sec-fetch-mode': 'navigate',
-              'sec-fetch-site': 'same-origin',
+          res = await tlsFetch(target, {
+            method: 'GET',
+            headerSpec: {
+              kind: 'document',
+              fallbackUa: UA,
+              referer: `${target.origin}/`,
+              secFetchSite: 'same-origin',
             },
             redirect: 'manual',
             signal,
@@ -279,6 +277,8 @@ async function fetchWithFallback(paths, mirrors, signal) {
 }
 
 async function handler(req, res) {
+  res.setHeader('X-TLS-Engine', getTlsInfo().label);
+
   if (req.method !== 'GET') {
     res.setHeader('Cache-Control', 'no-store');
     return res.status(405).json({ error: 'Chỉ hỗ trợ GET' });
