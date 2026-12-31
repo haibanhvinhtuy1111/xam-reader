@@ -706,3 +706,139 @@ test('api/proxy forwards valid custom referer and strips invalid referer schemes
     global.fetch = origFetch;
   }
 });
+
+test('api/img clamps open-ended video Range to 2MB, sends identity encoding, auto-retries 403/416, and rewrites HLS .m3u8 URIs', async () => {
+  // 1. Unit test clampRangeHeader
+  assert.deepEqual(imgHandler._clampRangeHeader('bytes=0-'), {
+    value: 'bytes=0-2097151',
+    raw: 'bytes=0-',
+    clamped: true,
+  });
+  assert.deepEqual(imgHandler._clampRangeHeader('bytes=0-1'), {
+    value: 'bytes=0-1',
+    raw: 'bytes=0-1',
+    clamped: false,
+  });
+  assert.deepEqual(imgHandler._clampRangeHeader('bytes=0-99999999'), {
+    value: 'bytes=0-2097151',
+    raw: 'bytes=0-99999999',
+    clamped: true,
+  });
+
+  // 2. Unit test HLS playlist rewriter (relative segments + EXT-X-KEY URI + sub-playlist)
+  const rawM3u8 = [
+    '#EXTM3U',
+    '#EXT-X-VERSION:3',
+    '#EXT-X-KEY:METHOD=AES-128,URI="keys/enc.key"',
+    '#EXTINF:4.0,',
+    'seg001.ts',
+    'https://cdn.example/video/seg002.ts',
+  ].join('\n');
+  const rewritten = imgHandler._rewriteHlsPlaylist(rawM3u8, 'https://cdn.example/hls/master.m3u8', 'https://xamvn.help/', 'myk');
+  assert.match(rewritten, /URI="\/api\/img\?url=https%3A%2F%2Fcdn\.example%2Fhls%2Fkeys%2Fenc\.key&ref=https%3A%2F%2Fxamvn\.help%2F&k=myk"/);
+  assert.match(rewritten, /\n\/api\/img\?url=https%3A%2F%2Fcdn\.example%2Fhls%2Fseg001\.ts&ref=https%3A%2F%2Fxamvn\.help%2F&k=myk\n/);
+  assert.match(rewritten, /\n\/api\/img\?url=https%3A%2F%2Fcdn\.example%2Fvideo%2Fseg002\.ts&ref=https%3A%2F%2Fxamvn\.help%2F&k=myk$/);
+
+  const origFetch = global.fetch;
+  const seen = [];
+  global.fetch = async (urlObj, opts) => {
+    const u = String(urlObj);
+    seen.push({ url: u, headers: { ...opts.headers } });
+
+    // Open-ended video Range clamped to 2MB + identity encoding
+    if (u === 'https://1.1.1.1/movie.mp4') {
+      return makeResponse({
+        status: 206,
+        headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 0-2097151/10000000' },
+        body: Buffer.from('VIDCHUNK'),
+      });
+    }
+
+    // Quirky server returning 416 on clamped range -> retries with original bytes=0-
+    if (u === 'https://1.1.1.1/quirky.mp4') {
+      if (opts.headers.range === 'bytes=0-2097151') {
+        return makeResponse({ status: 416, headers: { 'content-type': 'text/plain' }, body: 'bad range' });
+      }
+      return makeResponse({
+        status: 206,
+        headers: { 'content-type': 'video/mp4', 'content-range': 'bytes 0-99/100' },
+        body: Buffer.from('QUIRKYOK'),
+      });
+    }
+
+    // External host rejecting foreign Referer with 403 -> automatically retries without Referer
+    if (u === 'https://8.8.8.8/hotlink.jpg') {
+      if (opts.headers.referer) {
+        return makeResponse({ status: 403, headers: { 'content-type': 'text/html' }, body: 'forbidden' });
+      }
+      return makeResponse({ status: 200, headers: { 'content-type': 'image/jpeg' }, body: Buffer.from('HOTLINKOK') });
+    }
+
+    // HLS playlist with relative segments served as text/plain -> rewritten via /api/img
+    if (u === 'https://1.1.1.1/hls/index.m3u8') {
+      return makeResponse({
+        status: 200,
+        headers: { 'content-type': 'text/plain' },
+        body: '#EXTM3U\n#EXTINF:5.0,\nchunk1.ts\n',
+      });
+    }
+
+    return makeResponse({ status: 404, body: 'not found' });
+  };
+
+  try {
+    // Test A: Video open-ended Range clamped to 2MB + identity encoding + Accept-Ranges ensured
+    const { req: reqV, res: resV } = createMockReqRes({
+      method: 'GET',
+      headers: { range: 'bytes=0-' },
+      query: { url: 'https://1.1.1.1/movie.mp4', ref: 'https://1.1.1.1/' },
+    });
+    await imgHandler(reqV, resV);
+    assert.equal(resV.statusCode, 206);
+    assert.equal(resV.getHeader('accept-ranges'), 'bytes');
+    assert.equal(seen[0].headers.range, 'bytes=0-2097151');
+    assert.equal(seen[0].headers['accept-encoding'], 'identity');
+
+    // Test B: 416 retry with original unclamped Range
+    seen.length = 0;
+    const { req: reqQ, res: resQ } = createMockReqRes({
+      method: 'GET',
+      headers: { range: 'bytes=0-' },
+      query: { url: 'https://1.1.1.1/quirky.mp4' },
+    });
+    await imgHandler(reqQ, resQ);
+    assert.equal(resQ.statusCode, 206);
+    assert.equal(resQ.getText(), 'QUIRKYOK');
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].headers.range, 'bytes=0-2097151');
+    assert.equal(seen[1].headers.range, 'bytes=0-');
+
+    // Test C: 403 hotlink auto-retry strips foreign Referer
+    seen.length = 0;
+    const { req: reqH, res: resH } = createMockReqRes({
+      method: 'GET',
+      query: { url: 'https://8.8.8.8/hotlink.jpg', ref: 'https://xamvn.help/' },
+    });
+    await imgHandler(reqH, resH);
+    assert.equal(resH.statusCode, 200);
+    assert.equal(resH.getText(), 'HOTLINKOK');
+    assert.equal(seen.length, 2);
+    assert.equal(seen[0].headers.referer, 'https://xamvn.help/');
+    assert.equal(seen[0].headers['sec-fetch-site'], 'cross-site');
+    assert.equal(seen[1].headers.referer, undefined);
+    assert.equal(seen[1].headers['sec-fetch-site'], 'none');
+
+    // Test D: HLS .m3u8 served as text/plain gets rewritten to proxy relative chunks
+    const { req: reqM, res: resM } = createMockReqRes({
+      method: 'GET',
+      query: { url: 'https://1.1.1.1/hls/index.m3u8', ref: 'https://xamvn.help/' },
+    });
+    await imgHandler(reqM, resM);
+    assert.equal(resM.statusCode, 200);
+    assert.match(resM.getHeader('content-type'), /mpegurl/);
+    assert.match(resM.getText(), /\/api\/img\?url=https%3A%2F%2F1\.1\.1\.1%2Fhls%2Fchunk1\.ts/);
+  } finally {
+    global.fetch = origFetch;
+  }
+});
+

@@ -235,9 +235,11 @@ function buildBrowserHeaders(params = {}) {
         headers['sec-fetch-user'] = '';
       }
     } else if (kind === 'media') {
-      headers.accept = accept || 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8';
+      const dest = secFetchDest || (range ? 'video' : 'image');
+      headers.accept = accept || (dest === 'video' ? '*/*' : 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8');
       if (acceptLanguage) headers['accept-language'] = acceptLanguage;
-      headers['sec-fetch-dest'] = secFetchDest || (range ? 'video' : 'image');
+      if (range || dest === 'video') headers['accept-encoding'] = 'identity';
+      headers['sec-fetch-dest'] = dest;
       headers['sec-fetch-mode'] = secFetchMode || 'no-cors';
       if (secFetchSite) headers['sec-fetch-site'] = secFetchSite;
       headers['upgrade-insecure-requests'] = '';
@@ -263,9 +265,11 @@ function buildBrowserHeaders(params = {}) {
       if (secFetchSite) headers['sec-fetch-site'] = secFetchSite;
       headers['sec-fetch-user'] = '?1';
     } else if (kind === 'media') {
-      headers.accept = accept || 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8';
+      const dest = secFetchDest || (range ? 'video' : 'image');
+      headers.accept = accept || (dest === 'video' ? '*/*' : 'image/avif,image/webp,image/apng,image/*,video/*,audio/*,*/*;q=0.8');
       if (acceptLanguage) headers['accept-language'] = acceptLanguage;
-      headers['sec-fetch-dest'] = secFetchDest || (range ? 'video' : 'image');
+      if (range || dest === 'video') headers['accept-encoding'] = 'identity';
+      headers['sec-fetch-dest'] = dest;
       headers['sec-fetch-mode'] = secFetchMode || 'no-cors';
       if (secFetchSite) headers['sec-fetch-site'] = secFetchSite;
     } else if (kind === 'script') {
