@@ -1,8 +1,9 @@
 const dns = require('dns').promises;
 const net = require('net');
 const crypto = require('crypto');
+const { tlsFetch, getTlsInfo, buildBrowserHeaders } = require('./_tls');
 
-// User-Agent Safari iOS 18 mới nhất giúp tương thích tốt hơn với Cloudflare & XenForo
+// User-Agent fallback khi không dùng impit (khi impit hoạt động sẽ dùng UA khớp 100% TLS/HTTP2 fingerprint)
 const UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 
@@ -357,4 +358,7 @@ module.exports = {
   getSetCookies,
   parseSetCookie,
   createAbortGuard,
+  tlsFetch,
+  getTlsInfo,
+  buildBrowserHeaders,
 };

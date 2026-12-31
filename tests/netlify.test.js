@@ -14,6 +14,7 @@ test('netlify.toml configures build, publish, Node 22, and all 4 /api/* redirect
   assert.match(toml, /publish\s*=\s*"_site"/);
   assert.match(toml, /functions\s*=\s*"netlify\/functions"/);
   assert.match(toml, /NODE_VERSION\s*=\s*"22"/);
+  assert.match(toml, /external_node_modules\s*=\s*\[\s*"impit"\s*\]/);
   for (const ep of ['proxy', 'img', 'forum', 'resolve-domain']) {
     assert.match(toml, new RegExp(`from\\s*=\\s*"/api/${ep}"`));
     assert.match(toml, new RegExp(`to\\s*=\\s*"/\\.netlify/functions/${ep}"`));

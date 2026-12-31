@@ -1,5 +1,5 @@
 // api/resolve-domain.js - Quét song song & tự động phát hiện tên miền Xamvn đang hoạt động (xác thực XenForo 2)
-const { UA, assertPublic, authorized, createAbortGuard } = require('./_lib');
+const { UA, assertPublic, authorized, createAbortGuard, tlsFetch, getTlsInfo } = require('./_lib');
 
 let staticDomainCfg = { domain: 'https://xamvn.help', fallbacks: [] };
 try {
@@ -177,16 +177,12 @@ async function probeDomain(rawOrigin, { signal = null, timeoutMs = PROBE_TIMEOUT
     for (let hop = 0; hop < 4; hop++) {
       const target = await assertPublic(cur);
       finalOrigin = target.origin;
-      res = await fetch(target, {
+      res = await tlsFetch(target, {
         method: 'GET',
-        headers: {
-          'user-agent': UA,
-          'accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'accept-language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7',
-          'upgrade-insecure-requests': '1',
-          'sec-fetch-dest': 'document',
-          'sec-fetch-mode': 'navigate',
-          'sec-fetch-site': hop === 0 ? 'none' : 'cross-site',
+        headerSpec: {
+          kind: 'document',
+          fallbackUa: UA,
+          secFetchSite: hop === 0 ? 'none' : 'cross-site',
         },
         redirect: 'manual',
         signal: ac.signal,
@@ -266,12 +262,14 @@ async function discoverNewDomains(existingSet, signal) {
     if (signal) signal.addEventListener('abort', onExt, { once: true });
     try {
       const target = await assertPublic(qUrl);
-      const r = await fetch(target, {
-        headers: {
-          'user-agent': UA,
-          'accept': 'text/html,application/xhtml+xml,*/*;q=0.8',
-          'accept-language': 'vi-VN,vi;q=0.9,en;q=0.7',
+      const r = await tlsFetch(target, {
+        method: 'GET',
+        headerSpec: {
+          kind: 'document',
+          fallbackUa: UA,
+          secFetchSite: 'none',
         },
+        redirect: 'follow',
         signal: ac.signal,
       });
       if (!r.ok) return;
@@ -290,6 +288,7 @@ async function discoverNewDomains(existingSet, signal) {
 async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store, private');
   res.setHeader('Vary', 'X-Key');
+  res.setHeader('X-TLS-Engine', getTlsInfo().label);
 
   if (req.method !== 'GET') {
     return res.status(405).json({ error: 'Chỉ hỗ trợ GET' });

@@ -223,6 +223,7 @@ test('api/proxy survives req.close, scopes cookies across cross-site redirects, 
 
     assert.equal(res.statusCode, 200);
     assert.equal(res.getHeader('cache-control'), 'no-store, private');
+    assert.match(res.getHeader('x-tls-engine'), /^(impit:[a-z0-9]+|native)$/);
     assert.equal(calls.length, 2);
     assert.match(calls[0].headers.cookie, /xf_user=secret123/);
     assert.equal(calls[1].headers.cookie, undefined, 'Cookie MUST NOT leak to cross-site redirect target');
